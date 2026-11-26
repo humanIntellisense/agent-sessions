@@ -66,13 +66,12 @@ impl Tmux {
     }
 
     pub fn new_session(&self, name: &str, dir: &Path, env: &[(String, String)], argv: &[String]) -> Result<()> {
-        let mut c = self.base();
-        c.args(["new-session", "-d", "-s", name, "-c"]).arg(dir);
-        for (k, v) in env {
-            c.arg("-e").arg(format!("{k}={v}"));
-        }
-        c.arg("--").args(argv);
-        let out = c.stdin(Stdio::null()).output().context("running tmux")?;
+        let out = self
+            .base()
+            .args(new_session_args(name, dir, env, argv))
+            .stdin(Stdio::null())
+            .output()
+            .context("running tmux")?;
         if !out.status.success() {
             bail!("tmux new-session: {}", String::from_utf8_lossy(&out.stderr).trim());
         }
@@ -145,9 +144,24 @@ impl Tmux {
     }
 }
 
-/// `=name` makes tmux match the session name exactly instead of by prefix.
+/// Arguments after `tmux -L … -f …` for a detached new session.
+pub fn new_session_args(name: &str, dir: &Path, env: &[(String, String)], argv: &[String]) -> Vec<String> {
+    let mut a: Vec<String> = ["new-session", "-d", "-s", name, "-c"].map(String::from).to_vec();
+    a.push(dir.display().to_string());
+    a.push("--".into());
+    // `env K=V prog…` instead of `-e K=V`, which needs tmux >= 3.2.
+    if !env.is_empty() {
+        a.push("env".into());
+        a.extend(env.iter().map(|(k, v)| format!("{k}={v}")));
+    }
+    a.extend(argv.iter().cloned());
+    a
+}
+
+/// `=name:` matches the session name exactly (not by prefix); the trailing `:` stops tmux
+/// reading a `.` in the name as a window.pane separator.
 fn exact(name: &str) -> String {
-    format!("={name}")
+    format!("={name}:")
 }
 
 /// Active pane of the exactly-named session.

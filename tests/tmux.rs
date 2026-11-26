@@ -69,6 +69,33 @@ fn new_kill_rename_has_session() {
 }
 
 #[test]
+fn dotted_names_work_everywhere() {
+    let t = TestEnv::new();
+    let sh = vec!["cat".to_string()];
+    t.tmux.new_session("my.app", t.root.path(), &[], &sh).unwrap();
+    t.tmux.new_session("my", t.root.path(), &[], &sh).unwrap();
+    assert!(t.tmux.has_session("my.app"));
+    t.tmux.send_literal("my.app", "x").unwrap();
+    t.tmux.rename_session("my.app", "next.js-app").unwrap();
+    t.tmux.kill_session("next.js-app").unwrap();
+    assert_eq!(t.tmux.list_sessions().unwrap().into_iter().collect::<Vec<_>>(), ["my"]);
+}
+
+#[test]
+fn new_session_does_not_need_tmux_3_2() {
+    // `new-session -e` needs tmux >= 3.2; env must go through argv instead.
+    let args = sessions::tmux::new_session_args(
+        "n",
+        std::path::Path::new("/d"),
+        &[("A".into(), "1 2".into())],
+        &["prog".into(), "arg".into()],
+    );
+    assert!(!args.contains(&"-e".to_string()), "{args:?}");
+    let tail: Vec<&str> = args.iter().skip_while(|a| *a != "--").skip(1).map(String::as_str).collect();
+    assert_eq!(tail, ["env", "A=1 2", "prog", "arg"]);
+}
+
+#[test]
 fn send_literal_and_capture_pane() {
     let t = TestEnv::new();
     t.tmux.new_session("c", t.root.path(), &[], &["cat".to_string()]).unwrap();
