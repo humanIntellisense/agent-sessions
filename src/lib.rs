@@ -5,3 +5,6 @@ pub mod status;
 pub mod view;
 pub mod tmux;
 pub mod claude;
+pub mod ops;
+pub mod install;
+pub mod sleep;

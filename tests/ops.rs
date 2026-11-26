@@ -1,0 +1,193 @@
+mod common;
+use common::TestEnv;
+use sessions::ops::{self, StartMode};
+use sessions::status::{read_status, write_status, State, Status};
+use sessions::store::Store;
+use std::time::Duration;
+
+fn rec(t: &TestEnv, name: &str) -> sessions::store::SessionRecord {
+    Store::load(&t.paths).unwrap().find(name).unwrap().clone()
+}
+
+/// Wait until the fake has been launched `n` times for this session id.
+fn launches(t: &TestEnv, id: &str, n: usize) -> Vec<String> {
+    TestEnv::wait_until(Duration::from_secs(5), || t.log(id).matches("---").count() >= n);
+    t.log(id).split("---\n").map(str::to_string).filter(|s| !s.trim().is_empty()).collect()
+}
+
+#[test]
+fn create_starts_with_session_id_and_name() {
+    let t = TestEnv::new();
+    let ctx = t.ctx();
+    let dir = t.mkdir("infra");
+    let r = ops::create(&ctx, "server-admin", &dir, None).unwrap();
+    let l = launches(&t, &r.id, 1);
+    let args: Vec<&str> = l[0].lines().collect();
+    assert_eq!(&args[0..2], ["--session-id", r.claude_session_id.as_str()]);
+    assert_eq!(&args[2..6], ["-n", "server-admin", "--remote-control", "server-admin"]);
+    assert!(ops::running(&ctx).contains("server-admin"));
+    let s = Store::load(&t.paths).unwrap();
+    assert_eq!(s.recent_dirs[0], dir);
+    assert!(std::fs::read_to_string(t.paths.tmux_conf()).unwrap().contains("bind -n C-q detach-client"));
+    assert!(t.paths.hooks_file().exists());
+}
+
+#[test]
+fn create_with_prompt_passes_it() {
+    let t = TestEnv::new();
+    let r = ops::create(&t.ctx(), "p", &t.mkdir("p"), Some("fix the tests")).unwrap();
+    let l = launches(&t, &r.id, 1);
+    assert!(l[0].lines().any(|x| x == "fix the tests"));
+}
+
+#[test]
+fn create_rejects_bad_name_and_missing_dir() {
+    let t = TestEnv::new();
+    let ctx = t.ctx();
+    assert!(ops::create(&ctx, "bad name", &t.mkdir("a"), None).is_err());
+    assert!(ops::create(&ctx, "ok", &t.root.path().join("nope"), None).is_err());
+    ops::create(&ctx, "dup", &t.mkdir("b"), None).unwrap();
+    assert!(ops::create(&ctx, "dup", &t.mkdir("c"), None).is_err());
+    assert_eq!(Store::load(&t.paths).unwrap().sessions.len(), 1);
+}
+
+#[test]
+fn restore_resumes_with_saved_id() {
+    let t = TestEnv::new();
+    let ctx = t.ctx();
+    let r = ops::create(&ctx, "a", &t.mkdir("a"), None).unwrap();
+    launches(&t, &r.id, 1);
+    t.tmux.kill_server();
+    let report = ops::restore_all(&ctx);
+    assert_eq!(report.started, vec!["a".to_string()]);
+    let l = launches(&t, &r.id, 2);
+    let args: Vec<&str> = l[1].lines().collect();
+    assert_eq!(&args[0..2], ["--resume", r.claude_session_id.as_str()]);
+}
+
+#[test]
+fn restore_marks_interrupted() {
+    let t = TestEnv::new();
+    let ctx = t.ctx();
+    let r = ops::create(&ctx, "a", &t.mkdir("a"), None).unwrap();
+    launches(&t, &r.id, 1);
+    t.tmux.kill_server();
+    write_status(&t.paths, &r.id, &Status::new(State::Working)).unwrap();
+    ops::restore_all(&ctx);
+    assert!(read_status(&t.paths, &r.id).unwrap().interrupted);
+}
+
+#[test]
+fn clean_stop_is_not_interrupted() {
+    let t = TestEnv::new();
+    let ctx = t.ctx();
+    let r = ops::create(&ctx, "a", &t.mkdir("a"), None).unwrap();
+    launches(&t, &r.id, 1);
+    t.tmux.kill_server();
+    write_status(&t.paths, &r.id, &Status::new(State::Done)).unwrap();
+    ops::restore_all(&ctx);
+    assert!(!read_status(&t.paths, &r.id).map(|s| s.interrupted).unwrap_or(false));
+}
+
+#[test]
+fn restore_missing_dir_is_reported_others_start() {
+    let t = TestEnv::new();
+    let ctx = t.ctx();
+    let gone = t.mkdir("gone");
+    ops::create(&ctx, "gone", &gone, None).unwrap();
+    ops::create(&ctx, "kept", &t.mkdir("kept"), None).unwrap();
+    t.tmux.kill_server();
+    std::fs::remove_dir_all(&gone).unwrap();
+    let report = ops::restore_all(&ctx);
+    assert_eq!(report.started, vec!["kept".to_string()]);
+    assert_eq!(report.failed.len(), 1);
+    assert_eq!(report.failed[0].0, "gone");
+    assert!(report.failed[0].1.contains("no longer exists"), "{}", report.failed[0].1);
+    let r = rec(&t, "gone");
+    assert!(r.last_restore_error.unwrap().contains("no longer exists"));
+}
+
+#[test]
+fn failed_resume_sets_error() {
+    let t = TestEnv::new();
+    let ctx = t.ctx();
+    ops::create(&ctx, "a", &t.mkdir("a"), None).unwrap();
+    t.tmux.kill_server();
+    Store::update(&t.paths, |s| {
+        s.find_mut("a").unwrap().claude_session_id = "missing-x".into();
+        Ok(())
+    })
+    .unwrap();
+    let report = ops::restore_all(&ctx);
+    assert_eq!(report.failed.len(), 1);
+    assert!(rec(&t, "a").last_restore_error.is_some());
+    // a later successful start clears the error
+    Store::update(&t.paths, |s| {
+        s.find_mut("a").unwrap().claude_session_id = "fine".into();
+        Ok(())
+    })
+    .unwrap();
+    ops::start(&ctx, "a", StartMode::Resume).unwrap();
+    assert!(rec(&t, "a").last_restore_error.is_none());
+}
+
+#[test]
+fn fresh_start_gets_new_claude_id() {
+    let t = TestEnv::new();
+    let ctx = t.ctx();
+    let r = ops::create(&ctx, "a", &t.mkdir("a"), None).unwrap();
+    launches(&t, &r.id, 1);
+    t.tmux.kill_server();
+    ops::start(&ctx, "a", StartMode::Fresh).unwrap();
+    let new_id = rec(&t, "a").claude_session_id;
+    assert_ne!(new_id, r.claude_session_id);
+    let l = launches(&t, &r.id, 2);
+    let args: Vec<&str> = l[1].lines().collect();
+    assert_eq!(&args[0..2], ["--session-id", new_id.as_str()]);
+}
+
+#[test]
+fn start_running_is_noop() {
+    let t = TestEnv::new();
+    let ctx = t.ctx();
+    let r = ops::create(&ctx, "a", &t.mkdir("a"), None).unwrap();
+    ops::start(&ctx, "a", StartMode::Auto).unwrap();
+    std::thread::sleep(Duration::from_millis(300));
+    assert_eq!(t.log(&r.id).matches("---").count(), 1);
+}
+
+#[test]
+fn delete_removes_record_and_session() {
+    let t = TestEnv::new();
+    let ctx = t.ctx();
+    let r = ops::create(&ctx, "a", &t.mkdir("a"), None).unwrap();
+    write_status(&t.paths, &r.id, &Status::new(State::Done)).unwrap();
+    ops::delete(&ctx, "a").unwrap();
+    assert!(!ops::running(&ctx).contains("a"));
+    assert!(Store::load(&t.paths).unwrap().sessions.is_empty());
+    assert!(read_status(&t.paths, &r.id).is_none());
+}
+
+#[test]
+fn rename_idle_types_rename_busy_sets_pending() {
+    let t = TestEnv::new();
+    let ctx = t.ctx();
+    let a = ops::create(&ctx, "a", &t.mkdir("a"), None).unwrap();
+    let b = ops::create(&ctx, "b", &t.mkdir("b"), None).unwrap();
+    launches(&t, &a.id, 1);
+    launches(&t, &b.id, 1);
+    write_status(&t.paths, &a.id, &Status::new(State::Done)).unwrap();
+    write_status(&t.paths, &b.id, &Status::new(State::Working)).unwrap();
+
+    ops::rename(&ctx, "a", "a2").unwrap();
+    assert!(ops::running(&ctx).contains("a2"));
+    assert!(TestEnv::wait_until(Duration::from_secs(3), || t.log(&a.id).contains("input=/rename a2")));
+    assert!(rec(&t, "a2").pending_rename.is_none());
+
+    ops::rename(&ctx, "b", "b2").unwrap();
+    assert_eq!(rec(&t, "b2").pending_rename.as_deref(), Some("b2"));
+    std::thread::sleep(Duration::from_millis(300));
+    assert!(!t.log(&b.id).contains("/rename"));
+
+    assert!(ops::rename(&ctx, "a2", "b2").is_err());
+}

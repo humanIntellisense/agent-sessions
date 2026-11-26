@@ -60,3 +60,23 @@ impl Drop for TestEnv {
         self.tmux.kill_server();
     }
 }
+
+impl TestEnv {
+    pub fn ctx(&self) -> sessions::ops::Ctx {
+        sessions::ops::Ctx {
+            paths: self.paths.clone(),
+            tmux: self.tmux.clone(),
+            shell: "/bin/sh".to_string(),
+            claude_bin: TestEnv::fake_claude(),
+            sessions_bin: PathBuf::from(env!("CARGO_BIN_EXE_sessions")),
+            start_grace: Duration::from_millis(1000),
+            extra_env: self.env.clone(),
+        }
+    }
+
+    pub fn mkdir(&self, name: &str) -> PathBuf {
+        let d = self.root.path().join("projects").join(name);
+        std::fs::create_dir_all(&d).unwrap();
+        d.canonicalize().unwrap()
+    }
+}
