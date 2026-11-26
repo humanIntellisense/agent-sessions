@@ -1,0 +1,79 @@
+mod common;
+use common::TestEnv;
+use std::process::{Command, Output};
+
+fn run(t: &TestEnv, args: &[&str]) -> Output {
+    Command::new(env!("CARGO_BIN_EXE_sessions"))
+        .args(args)
+        .envs(t.env.iter().cloned())
+        .env("SESSIONS_CLAUDE_BIN", TestEnv::fake_claude())
+        .env("SESSIONS_START_GRACE_MS", "800")
+        .env_remove("SESSIONS_ID")
+        .output()
+        .unwrap()
+}
+
+fn stdout(o: &Output) -> String {
+    String::from_utf8_lossy(&o.stdout).into_owned()
+}
+
+#[test]
+fn new_then_ls_shows_session() {
+    let t = TestEnv::new();
+    let d = t.mkdir("demo");
+    let o = run(&t, &["new", "demo", "--dir", d.to_str().unwrap()]);
+    assert!(o.status.success(), "{}", String::from_utf8_lossy(&o.stderr));
+    let o = run(&t, &["ls"]);
+    let out = stdout(&o);
+    assert!(out.contains("demo"), "{out}");
+    assert!(out.contains("need you"), "{out}");
+    let o = run(&t, &["new", "demo", "--dir", d.to_str().unwrap()]);
+    assert!(!o.status.success());
+    assert!(String::from_utf8_lossy(&o.stderr).contains("already exists"));
+}
+
+#[test]
+fn sleep_then_wake_via_cli() {
+    let t = TestEnv::new();
+    let d = t.mkdir("demo");
+    assert!(run(&t, &["new", "demo", "--dir", d.to_str().unwrap()]).status.success());
+    // wait for the fake to settle (SessionStart → done)
+    std::thread::sleep(std::time::Duration::from_millis(500));
+    let o = run(&t, &["sleep"]);
+    assert!(stdout(&o).contains("1 asleep"), "{}", stdout(&o));
+    assert!(stdout(&run(&t, &["ls"])).contains("asleep"));
+    let o = run(&t, &["wake"]);
+    assert!(o.status.success(), "{}", String::from_utf8_lossy(&o.stderr));
+    assert!(t.tmux.has_session("demo"));
+}
+
+#[test]
+fn restore_reports_and_fails_on_error() {
+    let t = TestEnv::new();
+    let d = t.mkdir("demo");
+    assert!(run(&t, &["new", "demo", "--dir", d.to_str().unwrap()]).status.success());
+    t.tmux.kill_server();
+    let o = run(&t, &["restore"]);
+    assert!(o.status.success());
+    assert!(stdout(&o).contains("demo"));
+    t.tmux.kill_server();
+    std::fs::remove_dir_all(&d).unwrap();
+    let o = run(&t, &["restore"]);
+    assert!(!o.status.success());
+    assert!(stdout(&o).contains("no longer exists"), "{}", stdout(&o));
+}
+
+#[test]
+fn missing_tmux_prints_hint() {
+    let t = TestEnv::new();
+    let empty = t.root.path().join("empty-bin");
+    std::fs::create_dir_all(&empty).unwrap();
+    let o = Command::new(env!("CARGO_BIN_EXE_sessions"))
+        .arg("ls")
+        .envs(t.env.iter().cloned())
+        .env("PATH", &empty)
+        .output()
+        .unwrap();
+    assert_eq!(o.status.code(), Some(1));
+    assert!(String::from_utf8_lossy(&o.stderr).contains("tmux is required"));
+}

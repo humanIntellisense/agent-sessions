@@ -1,7 +1,11 @@
+use anyhow::{Context, Result};
 use clap::{Parser, Subcommand};
+use sessions::ops::{self, Ctx, StartMode};
+use sessions::{install, sleep, tmux, view};
+use std::path::PathBuf;
 
 #[derive(Parser)]
-#[command(name = "sessions", about = "Keyboard-first manager for Claude Code sessions in tmux")]
+#[command(name = "sessions", version, about = "Keyboard-first manager for Claude Code sessions in tmux")]
 struct Cli {
     #[command(subcommand)]
     command: Option<Cmd>,
@@ -9,6 +13,41 @@ struct Cli {
 
 #[derive(Subcommand)]
 enum Cmd {
+    /// Create a session and start Claude in it
+    New {
+        name: String,
+        /// Folder to run in (default: current folder)
+        #[arg(long)]
+        dir: Option<PathBuf>,
+        /// First task for Claude
+        #[arg(long)]
+        prompt: Option<String>,
+        /// Attach right after creating
+        #[arg(long)]
+        attach: bool,
+    },
+    /// List sessions with their status
+    Ls,
+    /// Attach to a session (starting it if needed); Ctrl+Q detaches
+    Attach { name: String },
+    /// Start every saved session that is not running (used at boot)
+    Restore {
+        /// Wait up to 2 minutes for the network first
+        #[arg(long)]
+        wait_network: bool,
+    },
+    /// Pause sessions, have them write hand-off notes, close them (all if no names)
+    Sleep { names: Vec<String> },
+    /// Start sleeping sessions from their hand-off notes (all if no names)
+    Wake { names: Vec<String> },
+    /// One-time setup: config files and restore at boot
+    Install,
+    /// Remove restore at boot and generated files
+    Uninstall {
+        /// Also delete saved sessions and hand-off notes
+        #[arg(long)]
+        purge: bool,
+    },
     /// Internal: called by Claude Code hooks
     #[command(hide = true)]
     Hook { event: String },
@@ -16,8 +55,113 @@ enum Cmd {
 
 fn main() {
     let cli = Cli::parse();
-    match cli.command {
-        Some(Cmd::Hook { event }) => std::process::exit(sessions::hook::run_from_env(&event)),
-        None => eprintln!("TUI not built yet"),
+    if let Some(Cmd::Hook { event }) = &cli.command {
+        std::process::exit(sessions::hook::run_from_env(event));
+    }
+    let needs_tmux = !matches!(cli.command, Some(Cmd::Uninstall { .. }));
+    if needs_tmux && !tmux::is_installed() {
+        eprintln!("tmux is required: {}", install::tmux_install_hint());
+        std::process::exit(1);
+    }
+    match run(cli.command) {
+        Ok(code) => std::process::exit(code),
+        Err(e) => {
+            eprintln!("error: {e:#}");
+            std::process::exit(1);
+        }
+    }
+}
+
+fn names_opt(names: &[String]) -> Option<&[String]> {
+    (!names.is_empty()).then_some(names)
+}
+
+fn attach(ctx: &Ctx, name: &str) -> Result<i32> {
+    if !ops::running(ctx).contains(name) {
+        ops::start(ctx, name, StartMode::Auto)?;
+    }
+    let status = ctx.tmux.attach_command(name).status().context("running tmux attach")?;
+    Ok(status.code().unwrap_or(0))
+}
+
+fn run(cmd: Option<Cmd>) -> Result<i32> {
+    let ctx = Ctx::from_env()?;
+    match cmd {
+        None => {
+            sessions::tui::run(ctx)?;
+            Ok(0)
+        }
+        Some(Cmd::New { name, dir, prompt, attach: then_attach }) => {
+            let dir = match dir {
+                Some(d) => d,
+                None => std::env::current_dir()?,
+            };
+            ops::create(&ctx, &name, &dir, prompt.as_deref())?;
+            println!("started {name}");
+            if then_attach { attach(&ctx, &name) } else { Ok(0) }
+        }
+        Some(Cmd::Ls) => {
+            let (rows, _) = ops::load_rows(&ctx)?;
+            for r in &rows {
+                let mut line = format!("{} {:<20} {:<8} {}", view::glyph(r.state), r.name, r.state.label(), r.dir_short);
+                for tag in &r.tags {
+                    line.push_str(&format!(" · {tag}"));
+                }
+                if let Some(m) = r.message.as_ref().or(r.restore_error.as_ref()) {
+                    line.push_str(&format!("  {m}"));
+                }
+                println!("{line}");
+            }
+            println!("{} need you", view::needs_you(&rows));
+            Ok(0)
+        }
+        Some(Cmd::Attach { name }) => attach(&ctx, &name),
+        Some(Cmd::Restore { wait_network }) => {
+            if wait_network && !install::wait_network(std::time::Duration::from_secs(120)) {
+                eprintln!("network not reachable after 2 minutes; restoring anyway");
+            }
+            let report = ops::restore_all(&ctx);
+            for n in &report.started {
+                println!("started {n}");
+            }
+            for (n, e) in &report.failed {
+                println!("failed  {n}: {e}");
+            }
+            Ok(if report.failed.is_empty() { 0 } else { 1 })
+        }
+        Some(Cmd::Sleep { names }) => {
+            println!("sleeping… (each session writes its hand-off notes, up to 5 minutes)");
+            let outcomes = sleep::sleep_sessions(&ctx, names_opt(&names), &sleep::SleepTimings::default())?;
+            for o in &outcomes {
+                match &o.reason {
+                    None => println!("z {}  hand-off written", o.name),
+                    Some(r) => println!("z {}  {r}", o.name),
+                }
+            }
+            println!("{}", sleep::summary(&outcomes));
+            Ok(0)
+        }
+        Some(Cmd::Wake { names }) => {
+            let mut code = 0;
+            for (n, r) in sleep::wake(&ctx, names_opt(&names)) {
+                match r {
+                    Ok(()) => println!("woke {n}"),
+                    Err(e) => {
+                        println!("failed {n}: {e:#}");
+                        code = 1;
+                    }
+                }
+            }
+            Ok(code)
+        }
+        Some(Cmd::Install) => {
+            install::install(&ctx.paths, &ctx.sessions_bin)?;
+            Ok(0)
+        }
+        Some(Cmd::Uninstall { purge }) => {
+            install::uninstall(&ctx.paths, purge)?;
+            Ok(0)
+        }
+        Some(Cmd::Hook { .. }) => unreachable!("handled in main"),
     }
 }

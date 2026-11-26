@@ -36,7 +36,11 @@ impl Ctx {
             shell: login_shell(),
             claude_bin,
             sessions_bin: std::env::current_exe().context("locating the sessions binary")?,
-            start_grace: Duration::from_secs(5),
+            start_grace: std::env::var("SESSIONS_START_GRACE_MS")
+                .ok()
+                .and_then(|v| v.parse().ok())
+                .map(Duration::from_millis)
+                .unwrap_or(Duration::from_secs(5)),
             extra_env: Vec::new(),
         })
     }
@@ -267,4 +271,17 @@ pub fn rename(ctx: &Ctx, old: &str, new: &str) -> Result<()> {
         })?;
     }
     Ok(())
+}
+
+/// Current list rows plus the store they came from.
+pub fn load_rows(ctx: &Ctx) -> Result<(Vec<crate::view::Row>, Store)> {
+    let store = Store::load(&ctx.paths)?;
+    let statuses = store
+        .sessions
+        .iter()
+        .filter_map(|r| read_status(&ctx.paths, &r.id).map(|s| (r.id.clone(), s)))
+        .collect();
+    let home = std::env::var_os("HOME").map(PathBuf::from).unwrap_or_default();
+    let rows = crate::view::build_rows(&store, &statuses, &running(ctx), Utc::now(), &home);
+    Ok((rows, store))
 }
