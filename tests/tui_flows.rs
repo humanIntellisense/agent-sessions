@@ -72,8 +72,10 @@ fn complete_path_unique_and_common_prefix() {
 #[test]
 fn new_flow_recent_then_name_then_prompt() {
     let d = tempfile::tempdir().unwrap();
-    let a = d.path().join("infra");
-    let b = d.path().join("My Blog");
+    // resolved: on macOS the temp folder sits behind the /var -> /private/var link
+    let root = d.path().canonicalize().unwrap();
+    let a = root.join("infra");
+    let b = root.join("My Blog");
     std::fs::create_dir_all(&a).unwrap();
     std::fs::create_dir_all(&b).unwrap();
     let mut f = NewFlow::start(&[a.clone(), b.clone()], Path::new("/"));
@@ -113,8 +115,10 @@ fn new_flow_digit_picks_recent_and_empty_prompt_is_none() {
 #[test]
 fn new_flow_typed_path_wins() {
     let d = tempfile::tempdir().unwrap();
-    let a = d.path().join("a");
-    let typed = d.path().join("typed");
+    // resolved: on macOS the temp folder sits behind the /var -> /private/var link
+    let root = d.path().canonicalize().unwrap();
+    let a = root.join("a");
+    let typed = root.join("typed");
     std::fs::create_dir_all(&a).unwrap();
     std::fs::create_dir_all(&typed).unwrap();
     let mut f = NewFlow::start(&[a], Path::new("/"));
