@@ -104,9 +104,9 @@ pub fn format_age(d: Duration) -> String {
 
 pub fn glyph(state: State) -> &'static str {
     match state {
-        State::Waiting => "⚠",
+        State::Waiting => "●",
         State::Done => "✓",
-        State::Working => "●",
+        State::Working => "⠿",
         State::Stopped => "○",
         State::Asleep => "z",
     }

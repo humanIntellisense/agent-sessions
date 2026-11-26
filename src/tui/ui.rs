@@ -1,7 +1,7 @@
 //! Rendering. Works from ~20 columns (phone) up; a preview pane appears from 100 columns.
 use super::app::{App, Confirm, Mode};
 use crate::status::State;
-use crate::view::{glyph, needs_you, Row};
+use crate::view::{format_tokens, glyph, needs_you, Row};
 use ratatui::layout::{Constraint, Layout, Rect};
 use ratatui::style::{Color, Modifier, Style};
 use ratatui::text::{Line, Span};
@@ -24,103 +24,155 @@ pub fn truncate(s: &str, w: usize) -> String {
     out
 }
 
-fn state_style(s: State) -> Style {
+/// Catppuccin Mocha, as in the user's reference screenshot.
+pub mod theme {
+    use ratatui::style::Color;
+    pub const BG: Color = Color::Rgb(0x1e, 0x1e, 0x2e);
+    pub const SEL: Color = Color::Rgb(0x18, 0x18, 0x25);
+    pub const TEXT: Color = Color::Rgb(0xcd, 0xd6, 0xf4);
+    pub const GREEN: Color = Color::Rgb(0xa6, 0xe3, 0xa1);
+    pub const PURPLE: Color = Color::Rgb(0xcb, 0xa6, 0xf7);
+    pub const ORANGE: Color = Color::Rgb(0xfa, 0xb3, 0x87);
+    pub const BLUE: Color = Color::Rgb(0x89, 0xb4, 0xfa);
+    pub const GREY: Color = Color::Rgb(0x6c, 0x70, 0x86);
+    pub const RED: Color = Color::Rgb(0xf3, 0x8b, 0xa8);
+    pub const CLAUDE: Color = Color::Rgb(0xd9, 0x77, 0x57);
+}
+
+const SPINNER: [&str; 10] = ["⠋", "⠙", "⠹", "⠸", "⠼", "⠴", "⠦", "⠧", "⠇", "⠏"];
+const MAX_PHONE_TABS: usize = 5;
+
+pub fn spinner_frame(now_ms: u128) -> &'static str {
+    SPINNER[(now_ms / 100 % SPINNER.len() as u128) as usize]
+}
+
+fn now_ms() -> u128 {
+    std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map(|d| d.as_millis()).unwrap_or(0)
+}
+
+pub fn status_label(s: State) -> &'static str {
     match s {
-        State::Waiting => Style::default().fg(Color::Yellow).add_modifier(Modifier::BOLD),
-        State::Done => Style::default().fg(Color::Green),
-        State::Working => Style::default().fg(Color::Cyan),
-        State::Stopped | State::Asleep => Style::default().fg(Color::DarkGray),
+        State::Done => "finished",
+        State::Working => "working",
+        State::Waiting => "waiting feedback",
+        State::Stopped => "stopped",
+        State::Asleep => "asleep",
     }
 }
 
-fn row_lines(row: &Row, width: usize, selected: bool) -> Vec<Line<'static>> {
+fn status_color(s: State) -> Color {
+    match s {
+        State::Done => theme::GREEN,
+        State::Working => theme::BLUE,
+        State::Waiting => theme::ORANGE,
+        State::Stopped | State::Asleep => theme::GREY,
+    }
+}
+
+fn status_glyph(s: State) -> &'static str {
+    if s == State::Working { spinner_frame(now_ms()) } else { glyph(s) }
+}
+
+/// How many 2-line tabs to show on a phone, given the rows shared by the list and the preview.
+pub fn list_tabs_visible(height: u16, n: usize) -> usize {
+    let h = height as usize;
+    let min_preview = if h >= 2 + 8 { 8 } else { 3 };
+    MAX_PHONE_TABS.min(n.max(1)).min(h.saturating_sub(min_preview) / 2).max(1)
+}
+
+fn tab_lines(row: &Row, width: usize, selected: bool) -> Vec<Line<'static>> {
+    let bg = if selected { theme::SEL } else { theme::BG };
+    let base = Style::default().bg(bg);
+    let color = status_color(row.state);
+
+    // line 1: " name  ✻ 48k ……… 2m "
+    let tokens = format_tokens(row.tokens);
     let age = row.age.clone();
-    // " ⚠ " + name + "  " + dir + pad + " " + age
-    let avail = width.saturating_sub(3 + age.chars().count() + 1);
-    let name = truncate(&row.name, avail);
-    let dir_space = avail.saturating_sub(name.chars().count() + 2);
-    let dir = if dir_space >= 3 { truncate(&row.dir_short, dir_space) } else { String::new() };
-    let used = 3 + name.chars().count() + if dir.is_empty() { 0 } else { 2 + dir.chars().count() };
-    let pad = width.saturating_sub(used + age.chars().count()).max(1);
-    let mut first = vec![
+    let tail = 3 + tokens.chars().count() + 1 + age.chars().count() + 1; // "  ✻ " + tokens + " " + age + " "
+    let name = truncate(&row.name, width.saturating_sub(1 + tail).max(1));
+    let pad1 = width.saturating_sub(1 + name.chars().count() + tail) + 1;
+    let line1 = Line::from(vec![
         Span::raw(" "),
-        Span::styled(glyph(row.state).to_string(), state_style(row.state)),
-        Span::raw(" "),
-        Span::styled(name, Style::default().add_modifier(Modifier::BOLD)),
-    ];
-    if !dir.is_empty() {
-        first.push(Span::raw("  "));
-        first.push(Span::styled(dir, Style::default().fg(Color::Gray)));
-    }
-    first.push(Span::raw(" ".repeat(pad)));
-    first.push(Span::styled(age, Style::default().fg(Color::Gray)));
-    let mut line = Line::from(first);
-    if selected {
-        line = line.style(Style::default().add_modifier(Modifier::REVERSED));
-    }
-    let mut lines = vec![line];
+        Span::styled(name, Style::default().fg(theme::GREEN).add_modifier(Modifier::BOLD)),
+        Span::raw("  "),
+        Span::styled("✻", Style::default().fg(theme::CLAUDE)),
+        Span::styled(format!(" {tokens}"), Style::default().fg(theme::TEXT)),
+        Span::raw(" ".repeat(pad1)),
+        Span::styled(format!("{age} "), Style::default().fg(theme::GREY)),
+    ])
+    .style(base);
 
-    let mut detail: Vec<String> = row.tags.clone();
-    if let Some(m) = &row.message {
-        detail.push(format!("\"{m}\""));
-    } else if let Some(e) = &row.restore_error {
-        detail.push(e.clone());
+    // line 2: " ~/dir ……… ● waiting feedback · tag "
+    let mut status = format!("{} {}", status_glyph(row.state), status_label(row.state));
+    for t in &row.tags {
+        status.push_str(&format!(" · {t}"));
     }
-    if !detail.is_empty() {
-        let text = truncate(&detail.join(" · "), width.saturating_sub(3));
-        let style = if row.restore_error.is_some() && row.message.is_none() {
-            Style::default().fg(Color::Red)
-        } else {
-            Style::default().fg(Color::Gray)
-        };
-        lines.push(Line::from(vec![Span::raw("   "), Span::styled(text, style)]));
+    let status = truncate(&status, width.saturating_sub(2).max(1));
+    let error = row.restore_error.as_ref().map(|e| format!(" · {e}"));
+    let room = width.saturating_sub(2 + status.chars().count());
+    let error = error.map(|e| truncate(&e, room.saturating_sub(4))).filter(|e| e.chars().count() > 3);
+    let room = room.saturating_sub(error.as_ref().map_or(0, |e| e.chars().count()));
+    let dir = if room >= 5 { truncate(&row.dir_short, room - 2) } else { String::new() };
+    let pad2 = width.saturating_sub(1 + dir.chars().count() + status.chars().count() + error.as_ref().map_or(0, |e| e.chars().count()) + 1);
+    let mut spans = vec![Span::raw(" "), Span::styled(dir, Style::default().fg(theme::PURPLE)), Span::raw(" ".repeat(pad2))];
+    spans.push(Span::styled(status, Style::default().fg(color)));
+    if let Some(e) = error {
+        spans.push(Span::styled(e, Style::default().fg(theme::RED)));
     }
-    lines
+    spans.push(Span::raw(" "));
+    vec![line1, Line::from(spans).style(base)]
 }
 
-fn draw_list(f: &mut Frame, app: &App, area: Rect) {
+/// Draw up to `max_tabs` tabs (None: as many as fit), scrolled so the selection is visible.
+fn draw_list(f: &mut Frame, app: &App, area: Rect, max_tabs: Option<usize>) {
     let rows = app.visible_rows();
     if rows.is_empty() {
         let msg = if app.rows.is_empty() { "No sessions yet — press n to create one." } else { "No sessions match the filter." };
-        f.render_widget(Paragraph::new(truncate(msg, area.width as usize)), area);
+        let p = Paragraph::new(truncate(&format!(" {msg}"), area.width as usize)).style(Style::default().fg(theme::GREY));
+        f.render_widget(p, area);
         return;
     }
-    let per_row: Vec<Vec<Line>> =
-        rows.iter().enumerate().map(|(i, r)| row_lines(r, area.width as usize, i == app.selected)).collect();
-    // scroll so the selected row is fully visible
-    let height = area.height as usize;
-    let mut start = 0;
-    while start < app.selected && per_row[start..=app.selected].iter().map(Vec::len).sum::<usize>() > height {
-        start += 1;
-    }
-    let lines: Vec<Line> = per_row[start..].iter().flatten().cloned().collect();
+    let fit = (area.height as usize / 2).max(1);
+    let visible = max_tabs.unwrap_or(fit).min(fit);
+    let start = (app.selected + 1).saturating_sub(visible);
+    let lines: Vec<Line> = rows
+        .iter()
+        .enumerate()
+        .skip(start)
+        .take(visible)
+        .flat_map(|(i, r)| tab_lines(r, area.width as usize, i == app.selected))
+        .collect();
     f.render_widget(Paragraph::new(lines), area);
 }
 
-fn draw_preview(f: &mut Frame, app: &App, area: Rect, preview: Option<&str>) {
+fn draw_preview(f: &mut Frame, app: &App, area: Rect, preview: Option<&str>, side: bool) {
     let title = app.selected_row().map(|r| format!(" {} ", r.name)).unwrap_or_default();
-    let block = Block::default().borders(Borders::LEFT | Borders::TOP).title(title);
+    let borders = if side { Borders::LEFT | Borders::TOP } else { Borders::TOP };
+    let block = Block::default()
+        .borders(borders)
+        .border_style(Style::default().fg(theme::GREY))
+        .title(Span::styled(title, Style::default().fg(theme::GREY)));
     let inner = block.inner(area);
     let text = preview.unwrap_or("");
     let all: Vec<&str> = text.trim_end().lines().collect();
     let shown = &all[all.len().saturating_sub(inner.height as usize)..];
     let lines: Vec<Line> = shown.iter().map(|l| Line::from(truncate(l, inner.width as usize))).collect();
     f.render_widget(block, area);
-    f.render_widget(Paragraph::new(lines), inner);
+    f.render_widget(Paragraph::new(lines).style(Style::default().fg(theme::TEXT)), inner);
 }
 
 fn status_line(app: &App) -> Option<(String, Style)> {
-    let ask = Style::default().fg(Color::Yellow).add_modifier(Modifier::BOLD);
+    let ask = Style::default().fg(theme::ORANGE).add_modifier(Modifier::BOLD);
     match &app.mode {
         Mode::Filter => Some((format!("/{}▏", app.filter), Style::default())),
         Mode::Confirm(Confirm::Delete(n)) => Some((format!("Delete {n}? This stops Claude. y/n"), ask)),
         Mode::Confirm(Confirm::Sleep(v)) if v.is_empty() => Some(("Sleep all running sessions? y/n".into(), ask)),
         Mode::Confirm(Confirm::Sleep(v)) => Some((format!("Sleep {}? y/n", v.join(", ")), ask)),
         Mode::Rename { input, error, .. } => Some(match error {
-            Some(e) => (format!("Rename to: {}▏  {e}", input.text), Style::default().fg(Color::Red)),
+            Some(e) => (format!("Rename to: {}▏  {e}", input.text), Style::default().fg(theme::RED)),
             None => (format!("Rename to: {}▏", input.text), Style::default()),
         }),
-        _ => app.flash.clone().map(|m| (m, Style::default().fg(Color::Magenta))),
+        _ => app.flash.clone().map(|m| (m, Style::default().fg(theme::PURPLE))),
     }
 }
 
@@ -154,6 +206,7 @@ fn draw_help(f: &mut Frame, area: Rect) {
 
 pub fn draw(f: &mut Frame, app: &App, preview: Option<&str>) {
     let area = f.area();
+    f.render_widget(Block::default().style(Style::default().bg(theme::BG).fg(theme::TEXT)), area);
     if area.height < 3 || area.width < 8 {
         f.render_widget(Paragraph::new(truncate("sessions", area.width as usize)), area);
         return;
@@ -175,14 +228,21 @@ pub fn draw(f: &mut Frame, app: &App, preview: Option<&str>) {
     let title = " sessions";
     let gap = w.saturating_sub(title.len() + count.chars().count());
     let head = if gap == 0 { truncate(&format!("{title} {count}"), w) } else { format!("{title}{}{count}", " ".repeat(gap)) };
-    f.render_widget(Paragraph::new(head).style(Style::default().add_modifier(Modifier::BOLD)), header);
+    f.render_widget(Paragraph::new(head).style(Style::default().fg(theme::TEXT).add_modifier(Modifier::BOLD)), header);
 
     if area.width >= WIDE {
         let [list, side] = Layout::horizontal([Constraint::Percentage(45), Constraint::Percentage(55)]).areas(body);
-        draw_list(f, app, list);
-        draw_preview(f, app, side, preview);
+        draw_list(f, app, list, None);
+        draw_preview(f, app, side, preview, true);
     } else {
-        draw_list(f, app, body);
+        let n = app.visible_rows().len();
+        let tabs = list_tabs_visible(body.height, n);
+        let list_h = if n == 0 { 1 } else { (tabs * 2) as u16 };
+        let [list, below] = Layout::vertical([Constraint::Length(list_h), Constraint::Min(0)]).areas(body);
+        draw_list(f, app, list, Some(tabs));
+        if below.height >= 2 {
+            draw_preview(f, app, below, preview, false);
+        }
     }
 
     if let Some((text, style)) = status_line(app) {
@@ -192,5 +252,5 @@ pub fn draw(f: &mut Frame, app: &App, preview: Option<&str>) {
     if w >= keys.chars().count() + 9 {
         keys.push_str("  z sleep");
     }
-    f.render_widget(Paragraph::new(truncate(&keys, w)).style(Style::default().fg(Color::Gray)), footer);
+    f.render_widget(Paragraph::new(truncate(&keys, w)).style(Style::default().fg(theme::GREY)), footer);
 }

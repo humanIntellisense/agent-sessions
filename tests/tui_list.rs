@@ -1,5 +1,6 @@
 use ratatui::backend::TestBackend;
 use ratatui::crossterm::event::{KeyCode, KeyEvent, KeyModifiers};
+use ratatui::style::Color;
 use ratatui::Terminal;
 use sessions::ops::StartMode;
 use sessions::status::State;
@@ -17,7 +18,7 @@ fn row(name: &str, state: State) -> Row {
         age: "2m".into(),
         tags: vec![],
         restore_error: None,
-        tokens: None,
+        tokens: Some(48_213),
     }
 }
 
@@ -129,16 +130,114 @@ fn set_rows_keeps_selection_by_name() {
     assert_eq!(a.on_key(code(KeyCode::Enter)), Action::Attach("backup".into()));
 }
 
+const BG: Color = Color::Rgb(0x1e, 0x1e, 0x2e);
+const SEL: Color = Color::Rgb(0x18, 0x18, 0x25);
+const ORANGE: Color = Color::Rgb(0xfa, 0xb3, 0x87);
+
+fn buffer(a: &App, w: u16, h: u16, preview: Option<&str>) -> ratatui::buffer::Buffer {
+    let mut t = Terminal::new(TestBackend::new(w, h)).unwrap();
+    t.draw(|f| ui::draw(f, a, preview)).unwrap();
+    t.backend().buffer().clone()
+}
+
+fn find(lines: &[String], needle: &str) -> usize {
+    lines.iter().position(|l| l.contains(needle)).unwrap_or_else(|| panic!("{needle} not in\n{}", lines.join("\n")))
+}
+
 #[test]
-fn render_phone_width() {
+fn render_phone_tab_lines() {
     let a = app();
-    let lines = render(&a, 45, 14, None);
-    let all = lines.join("\n");
-    assert!(lines[0].contains("sessions") && lines[0].contains("2 need you"), "{all}");
-    assert!(all.contains("⚠ server-admin"), "{all}");
-    assert!(all.contains("Allow bash"), "{all}");
-    assert!(all.contains("n new"), "{all}");
-    assert!(!all.contains("PREVIEW"));
+    let lines = render(&a, 45, 30, None);
+    assert!(lines[0].contains("sessions") && lines[0].contains("2 need you"));
+    let y = find(&lines, "server-admin");
+    assert!(lines[y].contains("✻") && lines[y].contains("48k") && lines[y].trim_end().ends_with("2m"), "{}", lines[y]);
+    assert!(lines[y + 1].contains("~/server-admin") && lines[y + 1].contains("● waiting feedback"), "{}", lines[y + 1]);
+    let y = find(&lines, "backup");
+    assert!(lines[y + 1].contains("✓ finished"));
+    let y = find(&lines, " api ");
+    assert!(lines[y + 1].contains("working"));
+    assert!(lines.join("\n").contains("n new"));
+}
+
+#[test]
+fn render_phone_preview_below() {
+    let a = app();
+    let lines = render(&a, 45, 30, Some("line1\nPREVIEW-TEXT"));
+    let p = find(&lines, "PREVIEW-TEXT");
+    let last_tab = find(&lines, "~/old");
+    assert!(p > last_tab, "preview at {p}, tabs end at {last_tab}");
+}
+
+#[test]
+fn phone_shows_at_most_five_tabs() {
+    let mut a = App::new(vec![], PathBuf::from("/"));
+    a.set_rows((1..=8).map(|i| row(&format!("sess{i}"), State::Done)).collect());
+    let shown = |a: &App| {
+        let all = render(a, 45, 40, Some("P")).join("\n");
+        (1..=8).filter(|i| all.contains(&format!("sess{i} "))).collect::<Vec<_>>()
+    };
+    assert_eq!(shown(&a), [1, 2, 3, 4, 5]);
+    for _ in 0..6 {
+        a.on_key(key('j'));
+    }
+    assert!(shown(&a).contains(&7), "{:?}", shown(&a));
+    assert_eq!(shown(&a).len(), 5);
+}
+
+#[test]
+fn short_phone_screen_still_works() {
+    let mut a = App::new(vec![], PathBuf::from("/"));
+    a.set_rows((1..=8).map(|i| row(&format!("sess{i}"), State::Done)).collect());
+    for _ in 0..7 {
+        a.on_key(key('j'));
+    }
+    let all = render(&a, 45, 12, Some("PV")).join("\n");
+    assert!(all.contains("sess8"), "{all}");
+    assert!(all.contains("PV"), "{all}");
+    assert_eq!(ui::list_tabs_visible(30, 8), 5);
+    assert_eq!(ui::list_tabs_visible(18, 8), 5);
+    assert_eq!(ui::list_tabs_visible(14, 8), 3);
+    assert_eq!(ui::list_tabs_visible(4, 8), 1);
+    assert_eq!(ui::list_tabs_visible(30, 2), 2);
+}
+
+#[test]
+fn selected_tab_has_darker_background() {
+    let a = app();
+    let b = buffer(&a, 45, 30, None);
+    let lines = render(&a, 45, 30, None);
+    let y = find(&lines, "server-admin") as u16;
+    for x in [0u16, 20, 44] {
+        assert_eq!(b[(x, y)].bg, SEL);
+        assert_eq!(b[(x, y + 1)].bg, SEL);
+    }
+    let y2 = find(&lines, "backup") as u16;
+    assert_eq!(b[(30, y2)].bg, BG);
+    assert_eq!(b[(30, 0)].bg, BG);
+}
+
+#[test]
+fn status_colours_match_glyph() {
+    let a = app();
+    let b = buffer(&a, 45, 30, None);
+    let lines = render(&a, 45, 30, None);
+    let y = find(&lines, "waiting feedback");
+    let line: Vec<char> = lines[y].chars().collect();
+    let gx = line.iter().position(|c| *c == '●').unwrap() as u16;
+    let wx = gx + 2;
+    assert_eq!(b[(gx, y as u16)].fg, ORANGE);
+    assert_eq!(b[(wx, y as u16)].fg, ORANGE);
+    let ny = find(&lines, "server-admin");
+    let nx = lines[ny].find("server-admin").unwrap() as u16;
+    assert_eq!(b[(nx, ny as u16)].fg, Color::Rgb(0xa6, 0xe3, 0xa1));
+}
+
+#[test]
+fn spinner_frames_cycle() {
+    let f: Vec<&str> = (0..10).map(|i| ui::spinner_frame(i * 100)).collect();
+    assert_eq!(f.len(), 10);
+    assert_ne!(f[0], f[1]);
+    assert_eq!(ui::spinner_frame(0), ui::spinner_frame(1000));
 }
 
 #[test]
@@ -167,6 +266,8 @@ fn narrow_and_long_text_no_panic() {
         let lines = render(&a, w, 8, None);
         assert!(lines.iter().any(|l| l.contains('…')), "w={w}\n{}", lines.join("\n"));
     }
+    let lines = render(&a, 30, 12, None);
+    assert!(lines.iter().any(|l| l.contains("● waiting")), "{}", lines.join("\n"));
     // tiny terminal must not panic either
     render(&a, 5, 2, None);
     let mut h = app();

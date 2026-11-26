@@ -33,17 +33,21 @@ If linger can't be enabled without root, `install` prints the `sudo loginctl ena
 Run `sessions` to open the list:
 
 ```
- sessions                        3 need you
- ⚠ server-admin    ~/infra        2m
-   "Allow bash: systemctl restart nginx?"
- ⚠ blog-redesign   ~/www/blog     8m
- ✓ backup-scripts  ~/scripts     14m
- ● api-refactor    ~/dev/api      now
+ sessions                         2 need you
+ server-admin  ✻ 48k                     2m     ← selected (darker band)
+ ~/infra                 ● waiting feedback
+ backup-scripts  ✻ 12k                  14m
+ ~/scripts                       ✓ finished
+ api-refactor  ✻ 103k                   now
+ ~/dev/api                        ⠹ working
+ ── server-admin ──────────────────────────
+ ❯ Allow bash: systemctl restart nginx?
  ↵ attach  n new  r rename  d delete  ? help
 ```
 
-⚠ waiting for you (a permission or a question) · ✓ done, ready for the next task · ● working · ○ stopped · z asleep.
-"Need you" counts ⚠ and ✓. Terminals 100 columns or wider show a live preview of the selected session.
+Each session is a two-line tab: name, Claude, current context size in tokens, and time since the last change; then the folder and the status.
+● waiting feedback (a permission or a question) · ✓ finished, ready for the next task · ⠹ working (animated) · ○ stopped · z asleep.
+"Need you" counts ● and ✓. On a phone the list shows up to 5 tabs (scroll for more) with a live preview of the selected session below it; terminals 100 columns or wider show the preview on the right.
 
 | Key | Action |
 |---|---|
@@ -62,7 +66,7 @@ Run `sessions` to open the list:
 
 In the new-session screen, ↑/↓ or 1–9 pick a recent folder; typing goes into the path field, and Tab completes folder names.
 
-The first time Claude Code runs in a folder it asks whether you trust it. That session shows as ⚠ "Claude asks whether you trust this folder"; attach and answer.
+The first time Claude Code runs in a folder it asks whether you trust it. That session shows as ● "Claude asks whether you trust this folder"; attach and answer.
 
 ### Commands
 

@@ -13,7 +13,9 @@ use ratatui::DefaultTerminal;
 use std::sync::mpsc;
 use std::time::Duration;
 
-const TICK: Duration = Duration::from_secs(1);
+/// Redraw often enough for the spinner; reload data and the preview once a second.
+const FRAME: Duration = Duration::from_millis(250);
+const DATA: Duration = Duration::from_secs(1);
 
 fn refresh(ctx: &Ctx, app: &mut App) {
     match ops::load_rows(ctx) {
@@ -25,10 +27,7 @@ fn refresh(ctx: &Ctx, app: &mut App) {
     }
 }
 
-fn preview(ctx: &Ctx, app: &App, width: u16) -> Option<String> {
-    if width < ui::WIDE {
-        return None;
-    }
+fn preview(ctx: &Ctx, app: &App) -> Option<String> {
     let row = app.selected_row()?;
     if !app::is_running(row.state) {
         return None;
@@ -36,10 +35,8 @@ fn preview(ctx: &Ctx, app: &App, width: u16) -> Option<String> {
     ctx.tmux.capture_pane(&row.name).ok()
 }
 
-fn draw(term: &mut DefaultTerminal, ctx: &Ctx, app: &App) -> Result<()> {
-    let width = term.size()?.width;
-    let pv = preview(ctx, app, width);
-    term.draw(|f| ui::draw(f, app, pv.as_deref()))?;
+fn draw(term: &mut DefaultTerminal, app: &App, pv: Option<&str>) -> Result<()> {
+    term.draw(|f| ui::draw(f, app, pv))?;
     Ok(())
 }
 
@@ -59,10 +56,14 @@ pub fn run(ctx: Ctx) -> Result<()> {
     let mut term = ratatui::init();
     let (tx, rx) = mpsc::channel::<String>();
     refresh(&ctx, &mut app);
+    let mut pv = preview(&ctx, &app);
+    let mut last_data = std::time::Instant::now();
     let result = (|| -> Result<()> {
         loop {
-            draw(&mut term, &ctx, &app)?;
-            if event::poll(TICK)? {
+            draw(&mut term, &app, pv.as_deref())?;
+            let mut key_pressed = false;
+            if event::poll(FRAME)? {
+                key_pressed = true;
                 let Event::Key(key) = event::read()? else { continue };
                 if key.kind != KeyEventKind::Press {
                     continue;
@@ -79,16 +80,22 @@ pub fn run(ctx: Ctx) -> Result<()> {
                 app.flash = Some(msg);
                 app.sleeping = false;
             }
-            refresh(&ctx, &mut app);
+            if last_data.elapsed() >= DATA {
+                refresh(&ctx, &mut app);
+                last_data = std::time::Instant::now();
+                pv = preview(&ctx, &app);
+            } else if key_pressed {
+                pv = preview(&ctx, &app);
+            }
         }
     })();
     ratatui::restore();
     result
 }
 
-fn busy(term: &mut DefaultTerminal, ctx: &Ctx, app: &mut App, msg: String) -> Result<()> {
+fn busy(term: &mut DefaultTerminal, _ctx: &Ctx, app: &mut App, msg: String) -> Result<()> {
     app.flash = Some(msg);
-    draw(term, ctx, app)
+    draw(term, app, None)
 }
 
 /// Returns false to quit.
