@@ -27,6 +27,14 @@ fn claude_args_new_and_resume() {
 }
 
 #[test]
+fn prompt_starting_with_dash_is_not_an_option() {
+    let v = claude_args("claude", "d", &Launch::New { claude_id: "u".into(), prompt: Some("--help me".into()) }, Path::new("/h"));
+    let p = v.last().unwrap();
+    assert!(!p.starts_with('-'), "{p}");
+    assert_eq!(p.trim_start(), "--help me");
+}
+
+#[test]
 fn quoting_survives_two_shells() {
     let t = TestEnv::new();
     let dir = t.root.path().join("dir with 'q' $x `b`");

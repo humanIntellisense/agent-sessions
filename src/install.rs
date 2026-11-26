@@ -75,6 +75,7 @@ pub fn systemd_unit(bin: &Path) -> String {
     format!(
         "[Unit]
 Description=Restore sessions (Claude Code in tmux)
+# A user manager can't order on the system's network-online.target; `--wait-network` does the waiting.
 Wants=network-online.target
 After=network-online.target
 
@@ -82,7 +83,7 @@ After=network-online.target
 Type=oneshot
 RemainAfterExit=yes
 KillMode=process
-ExecStart={} restore
+ExecStart={} restore --wait-network
 
 [Install]
 WantedBy=default.target

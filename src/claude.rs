@@ -26,7 +26,8 @@ pub fn claude_args(claude_bin: &str, name: &str, launch: &Launch, hooks_file: &P
         hooks_file.display().to_string(),
     ];
     if let Some(p) = prompt {
-        v.push(p.clone());
+        // A leading space stops a prompt like "--help me" being read as an option.
+        v.push(if p.starts_with('-') { format!(" {p}") } else { p.clone() });
     }
     v
 }

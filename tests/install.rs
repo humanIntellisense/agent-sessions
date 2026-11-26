@@ -36,7 +36,7 @@ fn systemd_unit_keeps_processes() {
         "Type=oneshot",
         "RemainAfterExit=yes",
         "KillMode=process",
-        "ExecStart=/home/u/.local/bin/sessions restore",
+        "ExecStart=/home/u/.local/bin/sessions restore --wait-network",
         "After=network-online.target",
         "Wants=network-online.target",
         "WantedBy=default.target",
