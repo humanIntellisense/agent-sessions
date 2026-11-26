@@ -25,8 +25,9 @@ bind -n C-q detach-client
     .to_string()
 }
 
-/// Claude Code settings passed with `--settings`: every hook calls `sessions hook <Event>`.
-pub fn hooks_settings_json(bin: &Path) -> Value {
+/// Claude Code settings passed with `--settings`: every hook calls `sessions hook <Event>`, and
+/// Claude may read and write the hand-off folder (outside the project) without asking.
+pub fn hooks_settings_json(bin: &Path, handoffs_root: &Path) -> Value {
     let bin = shell_words::quote(&bin.display().to_string()).into_owned();
     let mut hooks = serde_json::Map::new();
     for ev in HOOK_EVENTS {
@@ -36,13 +37,22 @@ pub fn hooks_settings_json(bin: &Path) -> Value {
         }
         hooks.insert(ev.to_string(), json!([entry]));
     }
-    json!({ "hooks": hooks })
+    let root = handoffs_root.display().to_string();
+    // In permission rules `//` starts an absolute path.
+    let rule = |tool: &str| format!("{tool}(/{root}/**)");
+    json!({
+        "hooks": hooks,
+        "permissions": {
+            "additionalDirectories": [root],
+            "allow": [rule("Read"), rule("Edit"), rule("Write")],
+        }
+    })
 }
 
 /// Write tmux.conf and the hooks settings file (pointing at the current binary).
 pub fn ensure_generated(paths: &Paths, sessions_bin: &Path) -> Result<()> {
     write_if_changed(&paths.tmux_conf(), tmux_conf_contents().as_bytes())?;
-    let hooks = serde_json::to_vec_pretty(&hooks_settings_json(sessions_bin))?;
+    let hooks = serde_json::to_vec_pretty(&hooks_settings_json(sessions_bin, &paths.handoffs_root()))?;
     write_if_changed(&paths.hooks_file(), &hooks)
 }
 

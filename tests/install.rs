@@ -19,7 +19,7 @@ fn tmux_conf_has_ctrl_q_and_status() {
 
 #[test]
 fn hooks_json_has_all_events_and_quoted_bin() {
-    let v = hooks_settings_json(Path::new("/opt/my apps/sessions"));
+    let v = hooks_settings_json(Path::new("/opt/my apps/sessions"), Path::new("/h/.local/state/sessions/handoffs"));
     for ev in ["SessionStart", "UserPromptSubmit", "PreToolUse", "PostToolUse", "Notification", "Stop", "SessionEnd"] {
         let cmd = v["hooks"][ev][0]["hooks"][0]["command"].as_str().unwrap();
         assert_eq!(cmd, format!("'/opt/my apps/sessions' hook {ev}"));
@@ -88,4 +88,15 @@ fn shell_from_passwd_finds_user() {
     assert_eq!(shell_from_passwd(pw, "u").as_deref(), Some("/usr/bin/zsh"));
     assert_eq!(shell_from_passwd(pw, "nobody"), None);
     assert_eq!(shell_from_passwd("bad:x:1:1::/h:\n", "bad"), None);
+}
+
+#[test]
+fn hooks_settings_allow_writing_handoffs() {
+    let v = hooks_settings_json(Path::new("/bin/sessions"), Path::new("/h/.local/state/sessions/handoffs"));
+    assert_eq!(v["permissions"]["additionalDirectories"][0], "/h/.local/state/sessions/handoffs");
+    let allow: Vec<&str> = v["permissions"]["allow"].as_array().unwrap().iter().map(|x| x.as_str().unwrap()).collect();
+    // `//` marks an absolute path in Claude Code permission rules
+    assert!(allow.contains(&"Edit(//h/.local/state/sessions/handoffs/**)"), "{allow:?}");
+    assert!(allow.contains(&"Write(//h/.local/state/sessions/handoffs/**)"), "{allow:?}");
+    assert!(allow.contains(&"Read(//h/.local/state/sessions/handoffs/**)"), "{allow:?}");
 }
