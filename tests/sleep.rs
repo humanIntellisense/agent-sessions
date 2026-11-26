@@ -1,0 +1,165 @@
+mod common;
+use common::TestEnv;
+use sessions::ops;
+use sessions::sleep::{self, SleepOutcome, SleepTimings};
+use sessions::status::{read_status, write_status, State, Status};
+use sessions::store::Store;
+use std::time::Duration;
+
+fn timings() -> SleepTimings {
+    SleepTimings {
+        idle_wait: Duration::from_secs(5),
+        stable_for: Duration::from_millis(300),
+        handoff_timeout: Duration::from_secs(10),
+        exit_grace: Duration::from_secs(3),
+        poll: Duration::from_millis(100),
+    }
+}
+
+fn rec(t: &TestEnv, name: &str) -> sessions::store::SessionRecord {
+    Store::load(&t.paths).unwrap().find(name).unwrap().clone()
+}
+
+/// Create a session and wait until the fake reports it idle (SessionStart → done).
+fn ready(t: &TestEnv, ctx: &ops::Ctx, name: &str) -> sessions::store::SessionRecord {
+    let r = ops::create(ctx, name, &t.mkdir(name), None).unwrap();
+    assert!(TestEnv::wait_until(Duration::from_secs(5), || read_status(&t.paths, &r.id)
+        .is_some_and(|s| s.state == State::Done)));
+    r
+}
+
+#[test]
+fn sleep_writes_handoff_and_closes() {
+    let t = TestEnv::new();
+    let ctx = t.ctx();
+    let r = ready(&t, &ctx, "a");
+    let out = sleep::sleep_sessions(&ctx, None, &timings()).unwrap();
+    assert_eq!(out.len(), 1);
+    assert!(out[0].handoff_ok, "{:?}", out[0]);
+    let r2 = rec(&t, "a");
+    let info = r2.sleep.expect("sleep info");
+    assert!(info.handoff_ok);
+    assert!(info.handoff_path.starts_with(t.paths.handoff_dir(&r.id)));
+    assert!(!std::fs::read_to_string(&info.handoff_path).unwrap().is_empty());
+    assert!(!ops::running(&ctx).contains("a"));
+    assert_eq!(read_status(&t.paths, &r.id).unwrap().state, State::Asleep);
+    assert!(t.log(&r.id).contains("input=/exit"));
+}
+
+#[test]
+fn sleep_records_was_working() {
+    let t = TestEnv::new();
+    let ctx = t.ctx();
+    let busy = ready(&t, &ctx, "busy");
+    ready(&t, &ctx, "idle");
+    write_status(&t.paths, &busy.id, &Status::new(State::Working)).unwrap();
+    let out = sleep::sleep_sessions(&ctx, None, &timings()).unwrap();
+    assert_eq!(out.len(), 2);
+    assert!(rec(&t, "busy").sleep.unwrap().was_working);
+    assert!(!rec(&t, "idle").sleep.unwrap().was_working);
+}
+
+#[test]
+fn sleep_only_named_sessions() {
+    let t = TestEnv::new();
+    let ctx = t.ctx();
+    ready(&t, &ctx, "a");
+    ready(&t, &ctx, "b");
+    let out = sleep::sleep_sessions(&ctx, Some(&["b".to_string()]), &timings()).unwrap();
+    assert_eq!(out.iter().map(|o| o.name.as_str()).collect::<Vec<_>>(), ["b"]);
+    assert!(ops::running(&ctx).contains("a"));
+}
+
+#[test]
+fn wake_starts_fresh_with_wake_prompt() {
+    let t = TestEnv::new();
+    let ctx = t.ctx();
+    let r = ready(&t, &ctx, "a");
+    write_status(&t.paths, &r.id, &Status::new(State::Working)).unwrap();
+    sleep::sleep_sessions(&ctx, None, &timings()).unwrap();
+    let info = rec(&t, "a").sleep.unwrap();
+    let results = sleep::wake(&ctx, None);
+    assert_eq!(results.len(), 1);
+    assert!(results[0].1.is_ok());
+    let new_id = rec(&t, "a").claude_session_id;
+    assert_ne!(new_id, r.claude_session_id);
+    assert!(TestEnv::wait_until(Duration::from_secs(5), || rec(&t, "a").sleep.is_none()));
+    let launches = t.launch_args(&r.id);
+    assert_eq!(launches.len(), 2);
+    let args = &launches[1];
+    assert_eq!(&args[0..2], ["--session-id", new_id.as_str()]);
+    let expected = sleep::wake_prompt(&info.handoff_path, true);
+    assert_eq!(args.last().unwrap(), &expected);
+    assert!(!read_status(&t.paths, &r.id).unwrap().interrupted);
+}
+
+#[test]
+fn failed_handoff_falls_back_to_resume() {
+    let t = TestEnv::new();
+    let mut ctx = t.ctx();
+    ctx.extra_env.push(("FAKE_NO_NOTES".into(), "1".into()));
+    let r = ready(&t, &ctx, "a");
+    let mut tm = timings();
+    tm.handoff_timeout = Duration::from_secs(1);
+    let out = sleep::sleep_sessions(&ctx, None, &tm).unwrap();
+    assert!(!out[0].handoff_ok);
+    assert!(out[0].reason.is_some());
+    assert!(!ops::running(&ctx).contains("a"));
+    assert!(!rec(&t, "a").sleep.unwrap().handoff_ok);
+    let report = ops::restore_all(&ctx);
+    assert_eq!(report.started, vec!["a".to_string()]);
+    let launches = t.launch_args(&r.id);
+    assert_eq!(launches.len(), 2);
+    assert_eq!(&launches[1][0..2], ["--resume", r.claude_session_id.as_str()]);
+}
+
+#[test]
+fn stopped_sessions_untouched() {
+    let t = TestEnv::new();
+    let ctx = t.ctx();
+    ready(&t, &ctx, "a");
+    ctx.tmux.kill_session("a").unwrap();
+    let before = rec(&t, "a");
+    let out = sleep::sleep_sessions(&ctx, None, &timings()).unwrap();
+    assert!(out.is_empty());
+    assert_eq!(rec(&t, "a"), before);
+}
+
+#[test]
+fn summary_text() {
+    let o = |ok| SleepOutcome { name: "x".into(), handoff_ok: ok, reason: None };
+    assert_eq!(sleep::summary(&[o(true), o(true), o(false)]), "3 asleep, 1 without hand-off");
+    assert_eq!(sleep::summary(&[o(true), o(true)]), "2 asleep");
+    assert_eq!(sleep::summary(&[]), "0 asleep");
+}
+
+#[test]
+fn prune_keeps_five() {
+    let d = tempfile::tempdir().unwrap();
+    for i in 0..8 {
+        std::fs::write(d.path().join(format!("2026-11-26-12000{i}.md")), "x").unwrap();
+    }
+    std::fs::write(d.path().join("other.txt"), "x").unwrap();
+    sleep::prune_handoffs(d.path(), 5);
+    let mut left: Vec<String> = std::fs::read_dir(d.path())
+        .unwrap()
+        .map(|e| e.unwrap().file_name().to_string_lossy().into_owned())
+        .collect();
+    left.sort();
+    assert_eq!(left.len(), 6);
+    assert_eq!(left[0], "2026-11-26-120003.md");
+    assert!(left.contains(&"other.txt".to_string()));
+}
+
+#[test]
+fn handoff_prompt_contains_path_and_sections() {
+    let p = sleep::handoff_prompt(std::path::Path::new("/s/h.md"));
+    assert!(p.contains("Write the notes to: /s/h.md\n"));
+    for s in ["Goal:", "Done:", "In progress:", "Next steps:", "Open questions and decisions:", "Relevant files and commands:"] {
+        assert!(p.contains(s), "{s}");
+    }
+    assert_eq!(
+        sleep::wake_prompt(std::path::Path::new("/s/h.md"), false),
+        "Read your hand-off notes at /s/h.md for context. Do not start any work; wait for instructions."
+    );
+}

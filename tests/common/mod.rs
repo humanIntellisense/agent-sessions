@@ -80,3 +80,20 @@ impl TestEnv {
         d.canonicalize().unwrap()
     }
 }
+
+impl TestEnv {
+    /// Argument lists of every launch of the fake for this session id, oldest first.
+    pub fn launch_args(&self, id: &str) -> Vec<Vec<String>> {
+        self.log(id)
+            .split("---\n")
+            .map(|chunk| {
+                chunk
+                    .lines()
+                    .filter(|l| !l.starts_with("input=") && !l.starts_with("pwd="))
+                    .map(str::to_string)
+                    .collect::<Vec<_>>()
+            })
+            .filter(|a| !a.is_empty())
+            .collect()
+    }
+}
