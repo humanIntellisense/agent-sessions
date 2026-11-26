@@ -1,5 +1,6 @@
 //! Terminal UI: list of sessions, attach with Enter, back with Ctrl+Q.
 pub mod app;
+pub mod colors;
 pub mod input;
 pub mod newflow;
 pub mod ui;
@@ -16,6 +17,7 @@ use std::time::Duration;
 /// Redraw often enough for the spinner; reload data and the preview once a second.
 const FRAME: Duration = Duration::from_millis(250);
 const DATA: Duration = Duration::from_secs(1);
+static DEPTH: std::sync::OnceLock<colors::Depth> = std::sync::OnceLock::new();
 
 fn refresh(ctx: &Ctx, app: &mut App) {
     match ops::load_rows(ctx) {
@@ -36,7 +38,11 @@ fn preview(ctx: &Ctx, app: &App) -> Option<String> {
 }
 
 fn draw(term: &mut DefaultTerminal, app: &App, pv: Option<&str>) -> Result<()> {
-    term.draw(|f| ui::draw(f, app, pv))?;
+    let depth = *DEPTH.get_or_init(colors::Depth::detect);
+    term.draw(|f| {
+        ui::draw(f, app, pv);
+        colors::adapt(f.buffer_mut(), depth);
+    })?;
     Ok(())
 }
 
