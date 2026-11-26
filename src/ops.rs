@@ -26,9 +26,14 @@ impl Ctx {
     pub fn from_env() -> Result<Ctx> {
         let paths = Paths::from_env()?;
         let tmux = Tmux::from_env(&paths);
+        let home = std::env::var_os("HOME").map(PathBuf::from).unwrap_or_default();
         let claude_bin = std::env::var("SESSIONS_CLAUDE_BIN")
             .ok()
             .filter(|s| !s.is_empty())
+            .or_else(|| {
+                crate::claude::find_claude(std::env::var_os("PATH").as_deref(), &home, &paths.claude_path_cache())
+                    .map(|p| p.display().to_string())
+            })
             .unwrap_or_else(|| "claude".to_string());
         Ok(Ctx {
             paths,
@@ -102,7 +107,7 @@ fn confirm(ctx: &Ctx, spawned: Vec<(String, String)>, results: &mut Vec<(String,
             set_error(ctx, &id, None);
             results.push((name, Ok(())));
         } else {
-            let msg = "claude exited right after starting".to_string();
+            let msg = format!("claude ({}) exited right after starting", ctx.claude_bin);
             set_error(ctx, &id, Some(msg.clone()));
             results.push((name, Err(anyhow!(msg))));
         }

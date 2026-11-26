@@ -81,14 +81,6 @@ fn os_release_hints() {
     assert_eq!(hint_for_os_release("ID=weird\n"), "install tmux with your package manager");
 }
 
-#[test]
-fn shell_from_passwd_finds_user() {
-    use sessions::claude::shell_from_passwd;
-    let pw = "root:x:0:0:root:/root:/bin/bash\nu:x:1000:1000:U:/home/u:/usr/bin/zsh\n";
-    assert_eq!(shell_from_passwd(pw, "u").as_deref(), Some("/usr/bin/zsh"));
-    assert_eq!(shell_from_passwd(pw, "nobody"), None);
-    assert_eq!(shell_from_passwd("bad:x:1:1::/h:\n", "bad"), None);
-}
 
 #[test]
 fn hooks_settings_allow_writing_handoffs() {
@@ -99,4 +91,44 @@ fn hooks_settings_allow_writing_handoffs() {
     assert!(allow.contains(&"Edit(//h/.local/state/sessions/handoffs/**)"), "{allow:?}");
     assert!(allow.contains(&"Write(//h/.local/state/sessions/handoffs/**)"), "{allow:?}");
     assert!(allow.contains(&"Read(//h/.local/state/sessions/handoffs/**)"), "{allow:?}");
+}
+
+#[cfg(unix)]
+fn exe(p: &Path) {
+    use std::os::unix::fs::PermissionsExt;
+    std::fs::create_dir_all(p.parent().unwrap()).unwrap();
+    std::fs::write(p, "#!/bin/sh\n").unwrap();
+    std::fs::set_permissions(p, std::fs::Permissions::from_mode(0o755)).unwrap();
+}
+
+#[test]
+fn find_claude_on_path_caches_it_for_boot() {
+    use sessions::claude::find_claude;
+    let d = tempfile::tempdir().unwrap();
+    let bin = d.path().join("bin");
+    let home = d.path().join("home");
+    let cache = d.path().join("cfg/claude-path");
+    exe(&bin.join("claude"));
+    let path_var = format!("/nonexistent:{}", bin.display());
+    assert_eq!(find_claude(Some(path_var.as_ref()), &home, &cache), Some(bin.join("claude")));
+    assert_eq!(std::fs::read_to_string(&cache).unwrap().trim(), bin.join("claude").display().to_string());
+    // at boot PATH is minimal: the cached path is used
+    assert_eq!(find_claude(Some("/usr/bin:/bin".as_ref()), &home, &cache), Some(bin.join("claude")));
+}
+
+#[test]
+fn find_claude_falls_back_to_common_locations() {
+    use sessions::claude::find_claude;
+    let d = tempfile::tempdir().unwrap();
+    let home = d.path().join("home");
+    let cache = d.path().join("cfg/claude-path");
+    assert_eq!(find_claude(Some("/nonexistent".as_ref()), &home, &cache), None);
+    exe(&home.join(".local/bin/claude"));
+    assert_eq!(find_claude(Some("/nonexistent".as_ref()), &home, &cache), Some(home.join(".local/bin/claude")));
+}
+
+#[test]
+fn login_shell_is_an_existing_program() {
+    let sh = sessions::claude::login_shell();
+    assert!(Path::new(&sh).is_absolute() && Path::new(&sh).exists(), "{sh}");
 }

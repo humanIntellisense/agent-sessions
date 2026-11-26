@@ -43,6 +43,10 @@ impl Paths {
     pub fn hooks_file(&self) -> PathBuf {
         self.config_dir.join("claude-hooks.json")
     }
+    /// Where the claude program was last found, for boot-time starts with a minimal PATH.
+    pub fn claude_path_cache(&self) -> PathBuf {
+        self.config_dir.join("claude-path")
+    }
     pub fn status_dir(&self) -> PathBuf {
         self.state_dir.join("status")
     }

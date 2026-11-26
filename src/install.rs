@@ -210,6 +210,15 @@ fn write_crontab(contents: &str) -> Result<()> {
 /// One-time setup. Prints what it did; returns the autostart method chosen.
 pub fn install(paths: &Paths, bin: &Path) -> Result<Autostart> {
     ensure_generated(paths, bin)?;
+    let home = home()?;
+    match crate::claude::find_claude(std::env::var_os("PATH").as_deref(), &home, &paths.claude_path_cache()) {
+        Some(p) => println!("Claude Code: {} (remembered for starts at boot)", p.display()),
+        None => println!(
+            "Warning: could not find the claude program. Run `sessions install` from a shell where `claude` works, \
+             or set SESSIONS_CLAUDE_BIN."
+        ),
+    }
+    println!("Shell for sessions: {}", crate::claude::login_shell());
     let method = detect_autostart();
     match &method {
         Autostart::Systemd => {
