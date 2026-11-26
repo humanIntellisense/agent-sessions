@@ -52,8 +52,12 @@ fn quoting_survives_two_shells() {
     assert!(TestEnv::wait_until(Duration::from_secs(5), || t.log("qid").contains("---")));
     let log = t.log("qid");
     assert!(log.lines().any(|l| l == prompt), "log: {log}");
+    // macOS: /var is a symlink to /private/var, and the shell may report either form
     let canon = dir.canonicalize().unwrap();
-    assert!(log.contains(&format!("pwd={}", canon.display())), "log: {log}");
+    assert!(
+        log.contains(&format!("pwd={}", canon.display())) || log.contains(&format!("pwd={}", dir.display())),
+        "log: {log}"
+    );
 }
 
 #[test]
