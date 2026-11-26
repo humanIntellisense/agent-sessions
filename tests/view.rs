@@ -243,3 +243,28 @@ fn context_tokens_skips_synthetic_zero_entries() {
     std::fs::write(&p, body).unwrap();
     assert_eq!(context_tokens(&p), Some(5010));
 }
+
+#[test]
+fn context_tokens_reads_only_when_the_file_changes() {
+    use sessions::view::context_tokens;
+    let d = tempfile::tempdir().unwrap();
+    let p = d.path().join("t.jsonl");
+    std::fs::write(&p, line("assistant", r#"{"input_tokens":11111}"#)).unwrap();
+    let mtime = std::fs::metadata(&p).unwrap().modified().unwrap();
+    assert_eq!(context_tokens(&p), Some(11111));
+
+    // same size, same mtime, different bytes: the cached value proves no re-read
+    std::fs::write(&p, line("assistant", r#"{"input_tokens":22222}"#)).unwrap();
+    std::fs::File::options().write(true).open(&p).unwrap().set_modified(mtime).unwrap();
+    assert_eq!(context_tokens(&p), Some(11111));
+
+    // Claude appends a reply: size changes, so it is read again
+    let mut body = std::fs::read_to_string(&p).unwrap();
+    body.push('\n');
+    body.push_str(&line("assistant", r#"{"input_tokens":33333}"#));
+    std::fs::write(&p, body).unwrap();
+    assert_eq!(context_tokens(&p), Some(33333));
+
+    std::fs::remove_file(&p).unwrap();
+    assert_eq!(context_tokens(&p), None);
+}

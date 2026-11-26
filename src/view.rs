@@ -120,9 +120,32 @@ pub fn pane_blocker(pane: &str) -> Option<String> {
 
 const TAIL_BYTES: u64 = 256 * 1024;
 
+type TokenCache = HashMap<std::path::PathBuf, (u64, std::time::SystemTime, Option<u64>)>;
+static TOKEN_CACHE: std::sync::Mutex<Option<TokenCache>> = std::sync::Mutex::new(None);
+const TOKEN_CACHE_MAX: usize = 256;
+
 /// Current context size: the usage of the last main-thread assistant message in Claude's
-/// transcript (input + cache creation + cache read + output). Reads at most the last 256 KB.
+/// transcript (input + cache creation + cache read + output). Reads at most the last 256 KB,
+/// and only when the file's size or modification time changed since the last call.
 pub fn context_tokens(transcript: &Path) -> Option<u64> {
+    let meta = std::fs::metadata(transcript).ok()?;
+    let key = (meta.len(), meta.modified().ok()?);
+    let mut guard = TOKEN_CACHE.lock().unwrap_or_else(|e| e.into_inner());
+    let cache = guard.get_or_insert_with(HashMap::new);
+    if let Some(&(len, mtime, tokens)) = cache.get(transcript) {
+        if (len, mtime) == key {
+            return tokens;
+        }
+    }
+    let tokens = read_context_tokens(transcript);
+    if cache.len() >= TOKEN_CACHE_MAX {
+        cache.clear();
+    }
+    cache.insert(transcript.to_path_buf(), (key.0, key.1, tokens));
+    tokens
+}
+
+fn read_context_tokens(transcript: &Path) -> Option<u64> {
     use std::io::{Read, Seek, SeekFrom};
     let mut f = std::fs::File::open(transcript).ok()?;
     let len = f.metadata().ok()?.len();
