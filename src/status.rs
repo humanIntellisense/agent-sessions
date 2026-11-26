@@ -34,11 +34,14 @@ pub struct Status {
     pub updated_at: DateTime<Utc>,
     #[serde(default)]
     pub interrupted: bool,
+    /// Claude's conversation log, reported by the SessionStart hook; used for the token count.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub transcript_path: Option<std::path::PathBuf>,
 }
 
 impl Status {
     pub fn new(state: State) -> Status {
-        Status { state, message: None, updated_at: Utc::now(), interrupted: false }
+        Status { state, message: None, updated_at: Utc::now(), interrupted: false, transcript_path: None }
     }
 }
 

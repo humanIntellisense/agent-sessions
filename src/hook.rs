@@ -68,12 +68,16 @@ pub fn handle(
     let input: Option<Value> = serde_json::from_str(stdin).ok();
     let prev = read_status(paths, id);
     let interrupted = prev.as_ref().is_some_and(|s| s.interrupted);
-    let mut status = Status { state: State::Done, message: None, updated_at: now, interrupted };
+    let transcript_path = prev.as_ref().and_then(|s| s.transcript_path.clone());
+    let mut status = Status { state: State::Done, message: None, updated_at: now, interrupted, transcript_path };
 
     match event {
         HookEvent::SessionStart => {
             let Some(input) = input else { bail!("SessionStart without JSON input") };
             let claude_id = input.get("session_id").and_then(Value::as_str).map(str::to_string);
+            if let Some(tp) = input.get("transcript_path").and_then(Value::as_str) {
+                status.transcript_path = Some(tp.into());
+            }
             Store::update(paths, |s| {
                 if let Some(r) = s.by_id_mut(id) {
                     if let Some(cid) = claude_id {

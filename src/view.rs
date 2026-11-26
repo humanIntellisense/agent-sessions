@@ -14,6 +14,8 @@ pub struct Row {
     pub age: String,
     pub tags: Vec<String>,
     pub restore_error: Option<String>,
+    /// Current context size in tokens, if known.
+    pub tokens: Option<u64>,
 }
 
 pub fn effective_state(rec: &SessionRecord, status: Option<&Status>, running: bool) -> State {
@@ -69,6 +71,7 @@ pub fn build_rows(
                 age: format_age(now - changed),
                 tags,
                 restore_error,
+                tokens: status.and_then(|s| s.transcript_path.as_deref()).and_then(context_tokens),
             };
             (changed, row)
         })
@@ -113,4 +116,39 @@ pub fn glyph(state: State) -> &'static str {
 pub fn pane_blocker(pane: &str) -> Option<String> {
     (pane.contains("trust this folder") || pane.contains("one you trust"))
         .then(|| "Claude asks whether you trust this folder — attach to answer".to_string())
+}
+
+const TAIL_BYTES: u64 = 256 * 1024;
+
+/// Current context size: the usage of the last main-thread assistant message in Claude's
+/// transcript (input + cache creation + cache read + output). Reads at most the last 256 KB.
+pub fn context_tokens(transcript: &Path) -> Option<u64> {
+    use std::io::{Read, Seek, SeekFrom};
+    let mut f = std::fs::File::open(transcript).ok()?;
+    let len = f.metadata().ok()?.len();
+    f.seek(SeekFrom::Start(len.saturating_sub(TAIL_BYTES))).ok()?;
+    let mut buf = Vec::new();
+    f.take(TAIL_BYTES).read_to_end(&mut buf).ok()?;
+    let text = String::from_utf8_lossy(&buf);
+    text.lines().rev().find_map(|l| {
+        if !l.contains("\"assistant\"") {
+            return None;
+        }
+        let v: serde_json::Value = serde_json::from_str(l).ok()?;
+        if v.get("type")?.as_str()? != "assistant" || v.get("isSidechain").and_then(|x| x.as_bool()) == Some(true) {
+            return None;
+        }
+        let u = v.get("message")?.get("usage")?;
+        let n = |k: &str| u.get(k).and_then(|x| x.as_u64()).unwrap_or(0);
+        Some(n("input_tokens") + n("cache_creation_input_tokens") + n("cache_read_input_tokens") + n("output_tokens"))
+    })
+}
+
+pub fn format_tokens(t: Option<u64>) -> String {
+    match t {
+        None => "–".to_string(),
+        Some(n) if n < 1000 => n.to_string(),
+        Some(n) if n < 1_000_000 => format!("{}k", n / 1000),
+        Some(n) => format!("{:.1}M", n as f64 / 1_000_000.0),
+    }
 }

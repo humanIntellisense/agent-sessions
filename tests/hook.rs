@@ -179,3 +179,16 @@ fn garbage_and_unknown_ids_are_noops() {
     assert_eq!(code, 0);
     assert_eq!(state(&t).state, State::Done);
 }
+
+#[test]
+fn transcript_path_recorded_and_kept() {
+    let t = TestEnv::new();
+    seed(&t);
+    fire(&t, HookEvent::SessionStart, r#"{"session_id":"x","transcript_path":"/t/x.jsonl"}"#);
+    assert_eq!(state(&t).transcript_path.as_deref(), Some(std::path::Path::new("/t/x.jsonl")));
+    for ev in [HookEvent::UserPromptSubmit, HookEvent::PreToolUse, HookEvent::Stop] {
+        fire(&t, ev, "{}");
+    }
+    fire(&t, HookEvent::Notification, r#"{"notification_type":"permission_prompt","message":"m"}"#);
+    assert_eq!(state(&t).transcript_path.as_deref(), Some(std::path::Path::new("/t/x.jsonl")));
+}

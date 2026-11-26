@@ -17,6 +17,7 @@ fn row(name: &str, state: State) -> Row {
         age: "2m".into(),
         tags: vec![],
         restore_error: None,
+        tokens: None,
     }
 }
 

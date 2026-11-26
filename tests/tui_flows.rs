@@ -206,6 +206,7 @@ fn rename_flow_emits_action() {
         age: "now".into(),
         tags: vec![],
         restore_error: None,
+        tokens: None,
     };
     app.set_rows(vec![row("a"), row("b")]);
     app.on_key(key('r'));

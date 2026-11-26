@@ -21,7 +21,7 @@ fn rec(name: &str) -> SessionRecord {
 }
 
 fn st(state: State, ago_s: i64) -> Status {
-    Status { state, message: None, updated_at: Utc::now() - Duration::seconds(ago_s), interrupted: false }
+    Status { state, message: None, updated_at: Utc::now() - Duration::seconds(ago_s), interrupted: false, transcript_path: None }
 }
 
 fn sleep_info(ok: bool) -> SleepInfo {
@@ -160,4 +160,72 @@ fn trust_prompt_detection() {
     let pane = " Quick safety check: Is this a project you created or one you trust? (Like your\n own code...)\n ❯ No, exit\n   Yes, I trust this folder\n";
     assert_eq!(pane_blocker(pane).as_deref(), Some("Claude asks whether you trust this folder — attach to answer"));
     assert_eq!(pane_blocker("❯ hello\n● hi"), None);
+}
+
+fn line(kind: &str, usage: &str) -> String {
+    format!(r#"{{"type":"{kind}","message":{{"role":"x","usage":{usage}}}}}"#)
+}
+
+#[test]
+fn context_tokens_from_tail() {
+    use sessions::view::context_tokens;
+    let d = tempfile::tempdir().unwrap();
+    let p = d.path().join("t.jsonl");
+    let body = [
+        line("assistant", r#"{"input_tokens":1,"output_tokens":2}"#),
+        line("user", r#"{"input_tokens":999999}"#),
+        line(
+            "assistant",
+            r#"{"input_tokens":4,"cache_creation_input_tokens":1428,"cache_read_input_tokens":33972,"output_tokens":2703}"#,
+        ),
+        r#"{"type":"assistant","isSidechain":true,"message":{"usage":{"input_tokens":5}}}"#.to_string(),
+        r#"{"type":"assist"#.to_string(), // partial last line
+    ]
+    .join("\n");
+    // a large prefix that must not be read in full
+    let filler = format!("{}\n", "x".repeat(400_000));
+    std::fs::write(&p, format!("{filler}{body}")).unwrap();
+    assert_eq!(context_tokens(&p), Some(4 + 1428 + 33972 + 2703));
+}
+
+#[test]
+fn context_tokens_missing_or_garbage_is_none() {
+    use sessions::view::context_tokens;
+    let d = tempfile::tempdir().unwrap();
+    assert_eq!(context_tokens(&d.path().join("nope.jsonl")), None);
+    let p = d.path().join("g.jsonl");
+    std::fs::write(&p, "garbage\n{\"type\":\"user\"}\n").unwrap();
+    assert_eq!(context_tokens(&p), None);
+}
+
+#[test]
+fn format_tokens_buckets() {
+    use sessions::view::format_tokens;
+    assert_eq!(format_tokens(Some(999)), "999");
+    assert_eq!(format_tokens(Some(48_213)), "48k");
+    assert_eq!(format_tokens(Some(1_234_567)), "1.2M");
+    assert_eq!(format_tokens(None), "–");
+}
+
+#[test]
+fn old_status_without_transcript_loads() {
+    let t = tempfile::tempdir().unwrap();
+    let p = Paths::from_xdg(&t.path().join("c"), &t.path().join("s"));
+    std::fs::create_dir_all(p.status_dir()).unwrap();
+    std::fs::write(p.status_file("x"), r#"{"state":"done","updated_at":"2026-11-26T11:11:04Z"}"#).unwrap();
+    let s = read_status(&p, "x").unwrap();
+    assert_eq!(s.state, State::Done);
+    assert!(s.transcript_path.is_none());
+}
+
+#[test]
+fn rows_carry_tokens() {
+    let d = tempfile::tempdir().unwrap();
+    let tp = d.path().join("t.jsonl");
+    std::fs::write(&tp, line("assistant", r#"{"input_tokens":48213}"#)).unwrap();
+    let mut f = Fx::new();
+    let mut s = st(State::Done, 1);
+    s.transcript_path = Some(tp);
+    f.add(rec("a"), Some(s), true);
+    assert_eq!(f.rows()[0].tokens, Some(48213));
 }
