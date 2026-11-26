@@ -202,6 +202,21 @@ fn short_phone_screen_still_works() {
 }
 
 #[test]
+fn selected_tab_has_purple_bar_on_both_lines() {
+    let a = app();
+    let b = buffer(&a, 45, 30, None);
+    let lines = render(&a, 45, 30, None);
+    let y = find(&lines, "server-admin") as u16;
+    for dy in [0, 1] {
+        assert_eq!(b[(0, y + dy)].symbol(), ui::SELECTED_BAR);
+        assert_eq!(b[(0, y + dy)].fg, ui::theme::PURPLE);
+    }
+    let y2 = find(&lines, "backup") as u16;
+    assert_eq!(b[(0, y2)].symbol(), " ");
+    assert_eq!(b[(0, y2 + 1)].symbol(), " ");
+}
+
+#[test]
 fn selected_tab_has_highlight_background() {
     let a = app();
     let b = buffer(&a, 45, 30, None);

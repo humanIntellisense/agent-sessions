@@ -64,6 +64,7 @@ pub mod theme {
 
 const SPINNER: [&str; 10] = ["⠋", "⠙", "⠹", "⠸", "⠼", "⠴", "⠦", "⠧", "⠇", "⠏"];
 const MAX_PHONE_TABS: usize = 5;
+pub const SELECTED_BAR: &str = "▌";
 
 pub fn spinner_frame(now_ms: u128) -> &'static str {
     // one frame per redraw (tui::FRAME is 250 ms)
@@ -108,6 +109,8 @@ fn tab_lines(row: &Row, width: usize, selected: bool) -> Vec<Line<'static>> {
     let bg = if selected { theme::SEL } else { theme::BG };
     let base = Style::default().bg(bg);
     let color = status_color(row.state);
+    // the left edge of a tab: a thick purple bar down both lines of the selected one
+    let edge = || if selected { Span::styled(SELECTED_BAR, Style::default().fg(theme::PURPLE)) } else { Span::raw(" ") };
 
     // line 1: " name  ✻ 48k ……… 2m "
     let tokens = format_tokens(row.tokens);
@@ -116,7 +119,7 @@ fn tab_lines(row: &Row, width: usize, selected: bool) -> Vec<Line<'static>> {
     let name = truncate(&row.name, width.saturating_sub(2 + tail).max(1));
     let pad1 = width.saturating_sub(1 + name.chars().count() + tail).max(1);
     let line1 = Line::from(vec![
-        Span::raw(" "),
+        edge(),
         Span::styled(name, Style::default().fg(theme::GREEN).add_modifier(Modifier::BOLD)),
         Span::raw("  "),
         Span::styled("✻", Style::default().fg(theme::CLAUDE)),
@@ -148,7 +151,7 @@ fn tab_lines(row: &Row, width: usize, selected: bool) -> Vec<Line<'static>> {
     let dir = truncate_left(&row.dir_short, width.saturating_sub(2 + used + 2));
     let dir = if dir.chars().count() >= 3 { dir } else { String::new() };
     let pad2 = width.saturating_sub(1 + dir.chars().count() + used + 1).max(1);
-    let mut spans = vec![Span::raw(" "), Span::styled(dir, Style::default().fg(theme::PURPLE)), Span::raw(" ".repeat(pad2))];
+    let mut spans = vec![edge(), Span::styled(dir, Style::default().fg(theme::PURPLE)), Span::raw(" ".repeat(pad2))];
     spans.push(Span::styled(status, Style::default().fg(color)));
     if let Some(e) = error {
         spans.push(Span::styled(e, Style::default().fg(theme::RED)));
