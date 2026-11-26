@@ -72,7 +72,7 @@ pub fn run(ctx: Ctx) -> Result<()> {
                 if !matches!(action, Action::None) {
                     app.flash = None;
                 }
-                if !perform(&mut term, &ctx, &mut app, action, &tx)? {
+                if !perform(&mut term, &ctx, &mut app, action, &tx, pv.as_deref())? {
                     return Ok(());
                 }
             }
@@ -93,13 +93,25 @@ pub fn run(ctx: Ctx) -> Result<()> {
     result
 }
 
-fn busy(term: &mut DefaultTerminal, _ctx: &Ctx, app: &mut App, msg: String) -> Result<()> {
+/// Show a message while a slow action runs, keeping the last preview on screen.
+pub fn busy<B: ratatui::backend::Backend>(term: &mut ratatui::Terminal<B>, app: &mut App, msg: String, pv: Option<&str>) -> Result<()>
+where
+    B::Error: Send + Sync + 'static,
+{
     app.flash = Some(msg);
-    draw(term, app, None)
+    term.draw(|f| ui::draw(f, app, pv))?;
+    Ok(())
 }
 
 /// Returns false to quit.
-fn perform(term: &mut DefaultTerminal, ctx: &Ctx, app: &mut App, action: Action, tx: &mpsc::Sender<String>) -> Result<bool> {
+fn perform(
+    term: &mut DefaultTerminal,
+    ctx: &Ctx,
+    app: &mut App,
+    action: Action,
+    tx: &mpsc::Sender<String>,
+    pv: Option<&str>,
+) -> Result<bool> {
     let report = |app: &mut App, r: Result<()>| {
         if let Err(e) = r {
             app.flash = Some(format!("{e:#}"));
@@ -110,7 +122,7 @@ fn perform(term: &mut DefaultTerminal, ctx: &Ctx, app: &mut App, action: Action,
         Action::Quit => return Ok(false),
         Action::Attach(name) => report(app, attach(term, ctx, &name)),
         Action::Start { name, mode, attach: then_attach } => {
-            busy(term, ctx, app, format!("starting {name}…"))?;
+            busy(term, app, format!("starting {name}…"), pv)?;
             match ops::start(ctx, &name, mode) {
                 Ok(()) if then_attach => report(app, attach(term, ctx, &name)),
                 Ok(()) => app.flash = Some(format!("{name} started")),
@@ -118,7 +130,7 @@ fn perform(term: &mut DefaultTerminal, ctx: &Ctx, app: &mut App, action: Action,
             }
         }
         Action::Create { name, dir, prompt, attach: then_attach } => {
-            busy(term, ctx, app, format!("starting {name}…"))?;
+            busy(term, app, format!("starting {name}…"), pv)?;
             match ops::create(ctx, &name, &dir, prompt.as_deref()) {
                 Ok(_) if then_attach => report(app, attach(term, ctx, &name)),
                 Ok(_) => app.flash = Some(format!("{name} started")),

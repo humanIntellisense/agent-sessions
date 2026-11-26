@@ -355,3 +355,14 @@ fn folder_name_wins_over_long_tags() {
     let y = find(&lines, "demo");
     assert!(lines[y + 1].contains("~/Documents/projects/sessions") && lines[y + 1].contains("no hand-off"), "{}", lines[y + 1]);
 }
+
+#[test]
+fn busy_screen_keeps_the_preview() {
+    let mut a = app();
+    let mut t = Terminal::new(TestBackend::new(45, 30)).unwrap();
+    sessions::tui::busy(&mut t, &mut a, "starting demo…".into(), Some("LAST-PREVIEW")).unwrap();
+    let buf = t.backend().buffer().clone();
+    let all: String = (0..30).map(|y| (0..45).map(|x| buf[(x, y)].symbol().to_string()).collect::<String>() + "\n").collect();
+    assert!(all.contains("starting demo…"), "{all}");
+    assert!(all.contains("LAST-PREVIEW"), "{all}");
+}
