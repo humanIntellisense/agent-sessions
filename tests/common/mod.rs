@@ -1,0 +1,62 @@
+#![allow(dead_code)]
+use sessions::paths::Paths;
+use sessions::tmux::Tmux;
+use std::path::PathBuf;
+use std::time::{Duration, Instant};
+
+pub struct TestEnv {
+    pub root: tempfile::TempDir,
+    pub paths: Paths,
+    pub tmux: Tmux,
+    pub env: Vec<(String, String)>,
+}
+
+impl TestEnv {
+    pub fn new() -> TestEnv {
+        let root = tempfile::tempdir().unwrap();
+        let cfg = root.path().join("config");
+        let state = root.path().join("state");
+        let paths = Paths::from_xdg(&cfg, &state);
+        std::fs::create_dir_all(&paths.config_dir).unwrap();
+        std::fs::write(paths.tmux_conf(), "").unwrap();
+        let socket = format!("sessions-test-{}", uuid::Uuid::new_v4().simple());
+        let tmux = Tmux { socket: socket.clone(), conf: paths.tmux_conf() };
+        let env = vec![
+            ("XDG_CONFIG_HOME".to_string(), cfg.display().to_string()),
+            ("XDG_STATE_HOME".to_string(), state.display().to_string()),
+            ("SESSIONS_TMUX_SOCKET".to_string(), socket),
+            ("SESSIONS_BIN".to_string(), env!("CARGO_BIN_EXE_sessions").to_string()),
+            ("FAKE_LOG_DIR".to_string(), root.path().join("log").display().to_string()),
+        ];
+        TestEnv { root, paths, tmux, env }
+    }
+
+    pub fn fake_claude() -> String {
+        concat!(env!("CARGO_MANIFEST_DIR"), "/tests/fixtures/fake-claude.sh").to_string()
+    }
+
+    pub fn log_path(&self, id: &str) -> PathBuf {
+        self.root.path().join("log").join(format!("{id}.log"))
+    }
+
+    pub fn log(&self, id: &str) -> String {
+        std::fs::read_to_string(self.log_path(id)).unwrap_or_default()
+    }
+
+    pub fn wait_until(timeout: Duration, mut f: impl FnMut() -> bool) -> bool {
+        let start = Instant::now();
+        while start.elapsed() < timeout {
+            if f() {
+                return true;
+            }
+            std::thread::sleep(Duration::from_millis(50));
+        }
+        f()
+    }
+}
+
+impl Drop for TestEnv {
+    fn drop(&mut self) {
+        self.tmux.kill_server();
+    }
+}

@@ -1,0 +1,154 @@
+use crate::paths::Paths;
+use anyhow::{bail, Context, Result};
+use std::collections::HashSet;
+use std::io::Write;
+use std::path::{Path, PathBuf};
+use std::process::{Command, Output, Stdio};
+
+/// A dedicated tmux server: `tmux -L <socket> -f <conf>`. Never the user's own tmux.
+#[derive(Debug, Clone)]
+pub struct Tmux {
+    pub socket: String,
+    pub conf: PathBuf,
+}
+
+pub const DEFAULT_SOCKET: &str = "sessions";
+
+impl Tmux {
+    pub fn from_env(paths: &Paths) -> Tmux {
+        let socket = std::env::var("SESSIONS_TMUX_SOCKET")
+            .ok()
+            .filter(|s| !s.is_empty())
+            .unwrap_or_else(|| DEFAULT_SOCKET.to_string());
+        Tmux { socket, conf: paths.tmux_conf() }
+    }
+
+    fn base(&self) -> Command {
+        let mut c = Command::new("tmux");
+        c.arg("-L").arg(&self.socket).arg("-f").arg(&self.conf);
+        c.env_remove("TMUX");
+        c
+    }
+
+    fn run(&self, args: &[&str]) -> Result<Output> {
+        let out = self
+            .base()
+            .args(args)
+            .stdin(Stdio::null())
+            .output()
+            .context("running tmux")?;
+        Ok(out)
+    }
+
+    fn run_ok(&self, args: &[&str]) -> Result<String> {
+        let out = self.run(args)?;
+        if !out.status.success() {
+            bail!("tmux {}: {}", args.first().unwrap_or(&""), String::from_utf8_lossy(&out.stderr).trim());
+        }
+        Ok(String::from_utf8_lossy(&out.stdout).into_owned())
+    }
+
+    /// Names of running sessions; no server means none.
+    pub fn list_sessions(&self) -> Result<HashSet<String>> {
+        let out = self.run(&["list-sessions", "-F", "#{session_name}"])?;
+        if !out.status.success() {
+            let err = String::from_utf8_lossy(&out.stderr);
+            if err.contains("no server running") || err.contains("error connecting") || err.contains("No such file") {
+                return Ok(HashSet::new());
+            }
+            bail!("tmux list-sessions: {}", err.trim());
+        }
+        Ok(String::from_utf8_lossy(&out.stdout).lines().map(str::to_string).collect())
+    }
+
+    pub fn has_session(&self, name: &str) -> bool {
+        self.list_sessions().map(|s| s.contains(name)).unwrap_or(false)
+    }
+
+    pub fn new_session(&self, name: &str, dir: &Path, env: &[(String, String)], argv: &[String]) -> Result<()> {
+        let mut c = self.base();
+        c.args(["new-session", "-d", "-s", name, "-c"]).arg(dir);
+        for (k, v) in env {
+            c.arg("-e").arg(format!("{k}={v}"));
+        }
+        c.arg("--").args(argv);
+        let out = c.stdin(Stdio::null()).output().context("running tmux")?;
+        if !out.status.success() {
+            bail!("tmux new-session: {}", String::from_utf8_lossy(&out.stderr).trim());
+        }
+        Ok(())
+    }
+
+    pub fn kill_session(&self, name: &str) -> Result<()> {
+        self.run_ok(&["kill-session", "-t", &exact(name)]).map(|_| ())
+    }
+
+    pub fn rename_session(&self, old: &str, new: &str) -> Result<()> {
+        self.run_ok(&["rename-session", "-t", &exact(old), new]).map(|_| ())
+    }
+
+    pub fn send_keys(&self, name: &str, keys: &[&str]) -> Result<()> {
+        let target = pane(name);
+        let mut args = vec!["send-keys", "-t", target.as_str()];
+        args.extend_from_slice(keys);
+        self.run_ok(&args).map(|_| ())
+    }
+
+    pub fn send_literal(&self, name: &str, text: &str) -> Result<()> {
+        self.run_ok(&["send-keys", "-t", &pane(name), "-l", text]).map(|_| ())
+    }
+
+    /// Paste (possibly multi-line) text as one bracketed paste when the app asks for it.
+    pub fn paste_text(&self, name: &str, text: &str) -> Result<()> {
+        let buffer = format!("sessions-paste-{}", uuid::Uuid::new_v4().simple());
+        let mut child = self
+            .base()
+            .args(["load-buffer", "-b", &buffer, "-"])
+            .stdin(Stdio::piped())
+            .stdout(Stdio::null())
+            .stderr(Stdio::piped())
+            .spawn()
+            .context("running tmux load-buffer")?;
+        child.stdin.take().context("stdin")?.write_all(text.as_bytes())?;
+        let out = child.wait_with_output()?;
+        if !out.status.success() {
+            bail!("tmux load-buffer: {}", String::from_utf8_lossy(&out.stderr).trim());
+        }
+        self.run_ok(&["paste-buffer", "-p", "-d", "-b", &buffer, "-t", &pane(name)]).map(|_| ())
+    }
+
+    pub fn capture_pane(&self, name: &str) -> Result<String> {
+        self.run_ok(&["capture-pane", "-p", "-t", &pane(name)])
+    }
+
+    /// A command that attaches the current terminal; returns when the client detaches.
+    pub fn attach_command(&self, name: &str) -> Command {
+        let mut c = self.base();
+        c.args(["attach-session", "-t", &exact(name)]);
+        c
+    }
+
+    pub fn kill_server(&self) {
+        let _ = self.run(&["kill-server"]);
+    }
+}
+
+/// `=name` makes tmux match the session name exactly instead of by prefix.
+fn exact(name: &str) -> String {
+    format!("={name}")
+}
+
+/// Active pane of the exactly-named session.
+fn pane(name: &str) -> String {
+    format!("={name}:")
+}
+
+pub fn is_installed() -> bool {
+    Command::new("tmux")
+        .arg("-V")
+        .stdout(Stdio::null())
+        .stderr(Stdio::null())
+        .status()
+        .map(|s| s.success())
+        .unwrap_or(false)
+}
