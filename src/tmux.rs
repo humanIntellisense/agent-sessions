@@ -128,6 +128,18 @@ impl Tmux {
         c
     }
 
+    /// Type `text` + Enter into the session without waiting (used from hooks, which must not block).
+    pub fn send_line_detached(&self, name: &str, text: &str) {
+        let target = pane(name);
+        let _ = self
+            .base()
+            .args(["send-keys", "-t", &target, "-l", text, ";", "send-keys", "-t", &target, "Enter"])
+            .stdin(Stdio::null())
+            .stdout(Stdio::null())
+            .stderr(Stdio::null())
+            .spawn();
+    }
+
     pub fn kill_server(&self) {
         let _ = self.run(&["kill-server"]);
     }

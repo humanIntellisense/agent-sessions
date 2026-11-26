@@ -8,3 +8,4 @@ pub mod claude;
 pub mod ops;
 pub mod install;
 pub mod sleep;
+pub mod hook;
