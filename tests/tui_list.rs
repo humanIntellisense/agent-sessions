@@ -321,3 +321,37 @@ fn spinner_advances_once_per_redraw() {
     assert_ne!(ui::spinner_frame(0), ui::spinner_frame(250));
     assert_eq!(ui::spinner_frame(0), ui::spinner_frame(249));
 }
+
+#[test]
+fn truncate_left_keeps_the_folder_name() {
+    assert_eq!(ui::truncate_left("~/Documents/projects/sessions", 40), "~/Documents/projects/sessions");
+    assert_eq!(ui::truncate_left("~/Documents/projects/sessions", 12), "…/sessions");
+    assert_eq!(ui::truncate_left("~/Documents/projects/sessions", 19), "…/projects/sessions");
+    assert_eq!(ui::truncate_left("~/a/averyveryverylongfoldername", 8), "…dername");
+    assert_eq!(ui::truncate_left("abc", 0), "");
+}
+
+#[test]
+fn folder_name_wins_over_long_tags() {
+    let mut a = App::new(vec![], PathBuf::from("/"));
+    let mut r = row("demo", State::Done);
+    r.dir_short = "~/Documents/projects/sessions".into();
+    r.tags = vec!["interrupted".into(), "no hand-off".into()];
+    let mut e = row("err", State::Stopped);
+    e.dir_short = "~/Documents/projects/website".into();
+    e.restore_error = Some("folder no longer exists: /very/long/path/here".into());
+    a.set_rows(vec![r, e]);
+    for w in [30u16, 45] {
+        let lines = render(&a, w, 20, None);
+        let y = find(&lines, "demo");
+        assert!(lines[y + 1].contains("sessions"), "w={w}: {}", lines[y + 1]);
+        assert!(lines[y + 1].contains("✓ finished"), "w={w}: {}", lines[y + 1]);
+        let y = find(&lines, "err ");
+        assert!(lines[y + 1].contains("website"), "w={w}: {}", lines[y + 1]);
+        assert!(lines[y + 1].contains("stopped"), "w={w}: {}", lines[y + 1]);
+    }
+    // wide enough: everything shows in full
+    let lines = render(&a, 90, 20, None);
+    let y = find(&lines, "demo");
+    assert!(lines[y + 1].contains("~/Documents/projects/sessions") && lines[y + 1].contains("no hand-off"), "{}", lines[y + 1]);
+}

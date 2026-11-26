@@ -12,6 +12,27 @@ use ratatui::Frame;
 pub const WIDE: u16 = 100;
 
 /// Cut `s` to at most `w` characters, ending in "…" when shortened.
+/// Keep the end of a path: "…/projects/sessions", cut at a "/" when one fits.
+pub fn truncate_left(s: &str, w: usize) -> String {
+    let n = s.chars().count();
+    if n <= w {
+        return s.to_string();
+    }
+    if w == 0 {
+        return String::new();
+    }
+    let chars: Vec<char> = s.chars().collect();
+    let tail = &chars[n - (w - 1)..];
+    let cut = tail.iter().position(|c| *c == '/').filter(|&i| i + 1 < tail.len()).unwrap_or(0);
+    std::iter::once('…').chain(tail[cut..].iter().copied()).collect()
+}
+
+/// Width of the shortest useful form of a path: "…/<folder name>".
+fn short_dir_len(s: &str) -> usize {
+    let name = s.rsplit('/').next().unwrap_or(s).chars().count();
+    (name + 2).min(s.chars().count())
+}
+
 pub fn truncate(s: &str, w: usize) -> String {
     let n = s.chars().count();
     if n <= w {
@@ -105,17 +126,27 @@ fn tab_lines(row: &Row, width: usize, selected: bool) -> Vec<Line<'static>> {
     .style(base);
 
     // line 2: " ~/dir ……… ● waiting feedback · tag "
-    let mut status = format!("{} {}", status_glyph(row.state), status_label(row.state));
-    for t in &row.tags {
-        status.push_str(&format!(" · {t}"));
-    }
-    let status = truncate(&status, width.saturating_sub(2).max(1));
-    let error = row.restore_error.as_ref().map(|e| format!(" · {e}"));
-    let room = width.saturating_sub(2 + status.chars().count());
-    let error = error.map(|e| truncate(&e, room.saturating_sub(4))).filter(|e| e.chars().count() > 3);
-    let room = room.saturating_sub(error.as_ref().map_or(0, |e| e.chars().count()));
-    let dir = if room >= 5 { truncate(&row.dir_short, room - 2) } else { String::new() };
-    let pad2 = width.saturating_sub(1 + dir.chars().count() + status.chars().count() + error.as_ref().map_or(0, |e| e.chars().count()) + 1);
+    // Priority when space is short: status, then the folder's own name, then tags and errors,
+    // then the rest of the path.
+    let status = truncate(&format!("{} {}", status_glyph(row.state), status_label(row.state)), width.saturating_sub(2).max(1));
+    let avail = width.saturating_sub(2 + status.chars().count() + 2); // edges + a gap of 2
+    let dir_min = if avail >= 5 { truncate_left(&row.dir_short, short_dir_len(&row.dir_short).min(avail)).chars().count() } else { 0 };
+    let mut extra_room = avail - dir_min;
+    let mut fit_extra = |text: String| -> Option<String> {
+        if extra_room < 5 {
+            return None;
+        }
+        let t = truncate(&text, extra_room);
+        extra_room -= t.chars().count();
+        Some(t)
+    };
+    let tags = if row.tags.is_empty() { None } else { fit_extra(row.tags.iter().map(|t| format!(" · {t}")).collect()) };
+    let error = row.restore_error.as_ref().and_then(|e| fit_extra(format!(" · {e}")));
+    let status = format!("{status}{}", tags.unwrap_or_default());
+    let used = status.chars().count() + error.as_ref().map_or(0, |e| e.chars().count());
+    let dir = truncate_left(&row.dir_short, width.saturating_sub(2 + used + 2));
+    let dir = if dir.chars().count() >= 3 { dir } else { String::new() };
+    let pad2 = width.saturating_sub(1 + dir.chars().count() + used + 1).max(1);
     let mut spans = vec![Span::raw(" "), Span::styled(dir, Style::default().fg(theme::PURPLE)), Span::raw(" ".repeat(pad2))];
     spans.push(Span::styled(status, Style::default().fg(color)));
     if let Some(e) = error {
