@@ -77,6 +77,7 @@ pub fn run(ctx: Ctx) -> Result<()> {
             }
             while let Ok(msg) = rx.try_recv() {
                 app.flash = Some(msg);
+                app.sleeping = false;
             }
             refresh(&ctx, &mut app);
         }
@@ -135,6 +136,7 @@ fn perform(term: &mut DefaultTerminal, ctx: &Ctx, app: &mut App, action: Action,
                 Some(k) => format!("sleeping {k} sessions… (writing hand-off notes)"),
                 None => "sleeping all sessions… (writing hand-off notes)".to_string(),
             });
+            app.sleeping = true;
             let ctx = ctx.clone();
             let tx = tx.clone();
             std::thread::spawn(move || {

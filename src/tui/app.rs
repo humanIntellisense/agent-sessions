@@ -46,6 +46,9 @@ pub struct App {
     pub flash: Option<String>,
     pub recent_dirs: Vec<PathBuf>,
     pub cwd: PathBuf,
+    /// A sleep is running in the background; quitting would abandon it half-way.
+    pub sleeping: bool,
+    quit_armed: bool,
 }
 
 pub fn is_running(state: State) -> bool {
@@ -54,7 +57,17 @@ pub fn is_running(state: State) -> bool {
 
 impl App {
     pub fn new(recent_dirs: Vec<PathBuf>, cwd: PathBuf) -> App {
-        App { rows: vec![], selected: 0, mode: Mode::List, filter: String::new(), flash: None, recent_dirs, cwd }
+        App {
+            rows: vec![],
+            selected: 0,
+            mode: Mode::List,
+            filter: String::new(),
+            flash: None,
+            recent_dirs,
+            cwd,
+            sleeping: false,
+            quit_armed: false,
+        }
     }
 
     /// Replace the rows, keeping the same session selected if it still exists.
@@ -168,6 +181,12 @@ impl App {
     }
 
     fn on_list_key(&mut self, key: KeyEvent) -> Action {
+        let armed = std::mem::take(&mut self.quit_armed);
+        if key.code == KeyCode::Char('q') && self.sleeping && !armed {
+            self.quit_armed = true;
+            self.flash = Some("still sleeping sessions — q again quits and leaves them half-done".into());
+            return Action::None;
+        }
         let n = self.visible_rows().len();
         let row = self.selected_row().cloned();
         match key.code {

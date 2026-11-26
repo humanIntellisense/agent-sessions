@@ -185,3 +185,16 @@ fn help_and_confirm_render() {
     let all = render(&a, 45, 12, None).join("\n");
     assert!(all.contains("Delete server-admin?"), "{all}");
 }
+
+#[test]
+fn quit_during_sleep_needs_confirmation() {
+    let mut a = app();
+    a.sleeping = true;
+    assert_eq!(a.on_key(key('q')), Action::None);
+    assert!(a.flash.as_deref().unwrap().contains("still sleeping"), "{:?}", a.flash);
+    assert_eq!(a.on_key(key('j')), Action::None); // any other key disarms
+    assert_eq!(a.on_key(key('q')), Action::None);
+    assert_eq!(a.on_key(key('q')), Action::Quit);
+    a.sleeping = false;
+    assert_eq!(a.on_key(key('q')), Action::Quit);
+}
