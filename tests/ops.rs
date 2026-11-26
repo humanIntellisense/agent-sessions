@@ -202,3 +202,25 @@ fn trust_prompt_shows_as_waiting() {
     assert_eq!(rows[0].state, State::Waiting);
     assert!(rows[0].message.as_deref().unwrap().contains("trust this folder"));
 }
+
+#[test]
+fn failed_tmux_rename_leaves_store_unchanged() {
+    let t = TestEnv::new();
+    let ctx = t.ctx();
+    ops::create(&ctx, "a", &t.mkdir("a"), None).unwrap();
+    // a tmux session not known to the store occupies the target name, so tmux refuses
+    t.tmux.new_session("b", t.root.path(), &[], &["cat".to_string()]).unwrap();
+    assert!(ops::rename(&ctx, "a", "b").is_err());
+    assert!(Store::load(&t.paths).unwrap().find("a").is_some());
+    assert!(ops::running(&ctx).contains("a"));
+}
+
+#[test]
+fn dotted_name_delete_stops_claude() {
+    let t = TestEnv::new();
+    let ctx = t.ctx();
+    ops::create(&ctx, "example.com", &t.mkdir("example.com"), None).unwrap();
+    ops::delete(&ctx, "example.com").unwrap();
+    assert!(!ops::running(&ctx).contains("example.com"));
+    assert!(Store::load(&t.paths).unwrap().sessions.is_empty());
+}

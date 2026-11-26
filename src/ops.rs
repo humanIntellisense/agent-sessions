@@ -236,11 +236,12 @@ pub fn delete(ctx: &Ctx, name: &str) -> Result<()> {
             .iter()
             .position(|r| r.name == name)
             .ok_or_else(|| anyhow!("no session named {name}"))?;
+        // tmux first: if stopping Claude fails, the record stays so nothing is orphaned.
+        if running(ctx).contains(name) {
+            ctx.tmux.kill_session(name)?;
+        }
         Ok(s.sessions.remove(i))
     })?;
-    if running(ctx).contains(name) {
-        ctx.tmux.kill_session(name)?;
-    }
     remove_status(&ctx.paths, &rec.id);
     Ok(())
 }
@@ -250,6 +251,10 @@ pub fn rename(ctx: &Ctx, old: &str, new: &str) -> Result<()> {
     let rec = Store::update(&ctx.paths, |s| {
         let id = s.find(old).ok_or_else(|| anyhow!("no session named {old}"))?.id.clone();
         validate_name(new, s, Some(&id)).map_err(|e| anyhow!(e))?;
+        // tmux first: the store is saved only if the tmux rename worked.
+        if is_running {
+            ctx.tmux.rename_session(old, new)?;
+        }
         let r = s.by_id_mut(&id).expect("found above");
         r.name = new.to_string();
         Ok(r.clone())
@@ -257,7 +262,6 @@ pub fn rename(ctx: &Ctx, old: &str, new: &str) -> Result<()> {
     if !is_running {
         return Ok(());
     }
-    ctx.tmux.rename_session(old, new)?;
     let idle = read_status(&ctx.paths, &rec.id).is_some_and(|s| s.state == State::Done);
     if idle {
         ctx.tmux.send_literal(new, &format!("/rename {new}"))?;
