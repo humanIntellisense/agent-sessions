@@ -243,3 +243,21 @@ fn retry_after_failed_first_start_creates_not_resumes() {
     ops::start(&ctx, "a", StartMode::Auto).unwrap();
     assert_eq!(&t.launch_args(&r.id)[2][0..2], ["--resume", r.claude_session_id.as_str()]);
 }
+
+#[test]
+fn restore_interrupted_keeps_transcript_path() {
+    let t = TestEnv::new();
+    let ctx = t.ctx();
+    let r = ops::create(&ctx, "a", &t.mkdir("a"), None).unwrap();
+    t.tmux.kill_server();
+    let st = Status { transcript_path: Some("/t/a.jsonl".into()), ..Status::new(State::Working) };
+    write_status(&t.paths, &r.id, &st).unwrap();
+    // the restart is a fresh fake that reports its own transcript; check the marker write in between
+    let report_status = {
+        let ctx2 = ops::Ctx { claude_bin: "/bin/false".into(), ..ctx.clone() };
+        ops::restore_all(&ctx2);
+        read_status(&t.paths, &r.id).unwrap()
+    };
+    assert!(report_status.interrupted);
+    assert_eq!(report_status.transcript_path.as_deref(), Some(std::path::Path::new("/t/a.jsonl")));
+}

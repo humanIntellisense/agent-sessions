@@ -221,10 +221,10 @@ pub fn restore_all(ctx: &Ctx) -> RestoreReport {
     let mut names = Vec::new();
     for rec in store.sessions.iter().filter(|r| !alive.contains(&r.name)) {
         if rec.sleep.is_none() {
-            let was_busy = read_status(&ctx.paths, &rec.id)
-                .is_some_and(|s| matches!(s.state, State::Working | State::Waiting));
+            let prev = read_status(&ctx.paths, &rec.id);
+            let was_busy = prev.as_ref().is_some_and(|s| matches!(s.state, State::Working | State::Waiting));
             if was_busy {
-                let st = Status { interrupted: true, ..Status::new(State::Stopped) };
+                let st = Status { interrupted: true, ..Status::after(prev.as_ref(), State::Stopped) };
                 let _ = write_status(&ctx.paths, &rec.id, &st);
             }
         }

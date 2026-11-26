@@ -229,3 +229,17 @@ fn rows_carry_tokens() {
     f.add(rec("a"), Some(s), true);
     assert_eq!(f.rows()[0].tokens, Some(48213));
 }
+
+#[test]
+fn context_tokens_skips_synthetic_zero_entries() {
+    use sessions::view::context_tokens;
+    let d = tempfile::tempdir().unwrap();
+    let p = d.path().join("t.jsonl");
+    let body = [
+        line("assistant", r#"{"input_tokens":5000,"output_tokens":10}"#),
+        r#"{"type":"assistant","message":{"model":"<synthetic>","usage":{"input_tokens":0,"output_tokens":0}}}"#.to_string(),
+    ]
+    .join("\n");
+    std::fs::write(&p, body).unwrap();
+    assert_eq!(context_tokens(&p), Some(5010));
+}

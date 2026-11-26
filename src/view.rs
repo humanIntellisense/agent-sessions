@@ -138,9 +138,14 @@ pub fn context_tokens(transcript: &Path) -> Option<u64> {
         if v.get("type")?.as_str()? != "assistant" || v.get("isSidechain").and_then(|x| x.as_bool()) == Some(true) {
             return None;
         }
-        let u = v.get("message")?.get("usage")?;
+        let m = v.get("message")?;
+        if m.get("model").and_then(|x| x.as_str()) == Some("<synthetic>") {
+            return None; // Claude Code's own placeholder after an error or interrupt: no real usage
+        }
+        let u = m.get("usage")?;
         let n = |k: &str| u.get(k).and_then(|x| x.as_u64()).unwrap_or(0);
-        Some(n("input_tokens") + n("cache_creation_input_tokens") + n("cache_read_input_tokens") + n("output_tokens"))
+        let total = n("input_tokens") + n("cache_creation_input_tokens") + n("cache_read_input_tokens") + n("output_tokens");
+        (total > 0).then_some(total)
     })
 }
 

@@ -40,6 +40,11 @@ pub struct Status {
 }
 
 impl Status {
+    /// A new status that keeps what outlives a state change (the transcript path).
+    pub fn after(prev: Option<&Status>, state: State) -> Self {
+        Status { transcript_path: prev.and_then(|p| p.transcript_path.clone()), ..Status::new(state) }
+    }
+
     pub fn new(state: State) -> Status {
         Status { state, message: None, updated_at: Utc::now(), interrupted: false, transcript_path: None }
     }

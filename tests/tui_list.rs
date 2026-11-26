@@ -234,10 +234,10 @@ fn status_colours_match_glyph() {
 
 #[test]
 fn spinner_frames_cycle() {
-    let f: Vec<&str> = (0..10).map(|i| ui::spinner_frame(i * 100)).collect();
+    let f: Vec<&str> = (0..10).map(|i| ui::spinner_frame(i * 250)).collect();
     assert_eq!(f.len(), 10);
     assert_ne!(f[0], f[1]);
-    assert_eq!(ui::spinner_frame(0), ui::spinner_frame(1000));
+    assert_eq!(ui::spinner_frame(0), ui::spinner_frame(2500));
 }
 
 #[test]
@@ -299,4 +299,25 @@ fn quit_during_sleep_needs_confirmation() {
     assert_eq!(a.on_key(key('q')), Action::Quit);
     a.sleeping = false;
     assert_eq!(a.on_key(key('q')), Action::Quit);
+}
+
+#[test]
+fn tab_lines_align_to_the_same_right_edge() {
+    let a = app();
+    let lines = render(&a, 45, 30, None);
+    let y = find(&lines, "server-admin");
+    let l1: Vec<char> = lines[y].chars().collect();
+    let l2: Vec<char> = lines[y + 1].chars().collect();
+    assert_eq!(l1.len(), 45);
+    assert_eq!(l1[44], ' ', "{}", lines[y]);
+    assert_eq!(l2[44], ' ', "{}", lines[y + 1]);
+    assert_eq!(&l1[42..44], &['2', 'm']);
+    assert_eq!(l2[43], 'k'); // "…feedback" ends one column before the edge, like the age
+}
+
+#[test]
+fn spinner_advances_once_per_redraw() {
+    // redraw is every 250 ms: each redraw should show the next frame, not skip frames
+    assert_ne!(ui::spinner_frame(0), ui::spinner_frame(250));
+    assert_eq!(ui::spinner_frame(0), ui::spinner_frame(249));
 }

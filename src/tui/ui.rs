@@ -1,4 +1,5 @@
-//! Rendering. Works from ~20 columns (phone) up; a preview pane appears from 100 columns.
+//! Rendering. Works from ~20 columns (phone) up. Below 100 columns the preview sits under the
+//! list of tabs; from 100 columns it sits to the right.
 use super::app::{App, Confirm, Mode};
 use crate::status::State;
 use crate::view::{format_tokens, glyph, needs_you, Row};
@@ -43,7 +44,8 @@ const SPINNER: [&str; 10] = ["⠋", "⠙", "⠹", "⠸", "⠼", "⠴", "⠦", "�
 const MAX_PHONE_TABS: usize = 5;
 
 pub fn spinner_frame(now_ms: u128) -> &'static str {
-    SPINNER[(now_ms / 100 % SPINNER.len() as u128) as usize]
+    // one frame per redraw (tui::FRAME is 250 ms)
+    SPINNER[(now_ms / 250 % SPINNER.len() as u128) as usize]
 }
 
 fn now_ms() -> u128 {
@@ -89,8 +91,8 @@ fn tab_lines(row: &Row, width: usize, selected: bool) -> Vec<Line<'static>> {
     let tokens = format_tokens(row.tokens);
     let age = row.age.clone();
     let tail = 3 + tokens.chars().count() + 1 + age.chars().count() + 1; // "  ✻ " + tokens + " " + age + " "
-    let name = truncate(&row.name, width.saturating_sub(1 + tail).max(1));
-    let pad1 = width.saturating_sub(1 + name.chars().count() + tail) + 1;
+    let name = truncate(&row.name, width.saturating_sub(2 + tail).max(1));
+    let pad1 = width.saturating_sub(1 + name.chars().count() + tail).max(1);
     let line1 = Line::from(vec![
         Span::raw(" "),
         Span::styled(name, Style::default().fg(theme::GREEN).add_modifier(Modifier::BOLD)),

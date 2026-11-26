@@ -163,3 +163,15 @@ fn handoff_prompt_contains_path_and_sections() {
         "Read your hand-off notes at /s/h.md for context. Do not start any work; wait for instructions."
     );
 }
+
+#[test]
+fn sleep_keeps_transcript_path() {
+    let t = TestEnv::new();
+    let ctx = t.ctx();
+    let r = ready(&t, &ctx, "a");
+    assert!(read_status(&t.paths, &r.id).unwrap().transcript_path.is_some());
+    sleep::sleep_sessions(&ctx, None, &timings()).unwrap();
+    let st = read_status(&t.paths, &r.id).unwrap();
+    assert_eq!(st.state, State::Asleep);
+    assert!(st.transcript_path.is_some());
+}

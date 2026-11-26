@@ -20,7 +20,7 @@ if [ -n "$FAKE_TRUST" ]; then
   read -r _
 fi
 hook() { printf '%s' "$2" | "$SESSIONS_BIN" hook "$1" >/dev/null 2>&1; }
-hook SessionStart "{\"session_id\":\"$id\",\"source\":\"startup\"}"
+hook SessionStart "{\"session_id\":\"$id\",\"source\":\"startup\",\"transcript_path\":\"$FAKE_LOG_DIR/$id.jsonl\"}"
 echo "fake claude ready"
 handle() {
   local line="$1"

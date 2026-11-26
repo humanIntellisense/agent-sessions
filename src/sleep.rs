@@ -163,7 +163,8 @@ fn sleep_one(ctx: &Ctx, rec: &SessionRecord, t: &SleepTimings) -> SleepOutcome {
         }
         Ok(())
     });
-    let _ = write_status(&ctx.paths, &rec.id, &Status::new(State::Asleep));
+    let prev = read_status(&ctx.paths, &rec.id);
+    let _ = write_status(&ctx.paths, &rec.id, &Status::after(prev.as_ref(), State::Asleep));
     prune_handoffs(&dir, KEEP_HANDOFFS);
     SleepOutcome { name: name.to_string(), handoff_ok, reason }
 }
