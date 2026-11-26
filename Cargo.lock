@@ -1390,7 +1390,6 @@ dependencies = [
  "anyhow",
  "chrono",
  "clap",
- "crossterm",
  "fd-lock",
  "ratatui",
  "serde",
