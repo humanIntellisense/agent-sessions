@@ -13,6 +13,7 @@ while [ $# -gt 0 ]; do
   esac
 done
 case "$id" in missing*) exit 1 ;; esac
+if [ -f "$FAKE_LOG_DIR/fail-once" ]; then rm -f "$FAKE_LOG_DIR/fail-once"; exit 1; fi
 if [ -n "$FAKE_TRUST" ]; then
   echo " Quick safety check: Is this a project you created or one you trust?"
   echo "   Yes, I trust this folder"

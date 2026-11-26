@@ -127,6 +127,7 @@ pub fn create(ctx: &Ctx, name: &str, dir: &Path, prompt: Option<&str>) -> Result
             last_restore_error: None,
             sleep: None,
             pending_rename: None,
+            started: false,
         };
         s.sessions.push(rec.clone());
         s.push_recent_dir(&dir);
@@ -158,6 +159,7 @@ fn plan_launch(ctx: &Ctx, name: &str, mode: StartMode) -> Result<(SessionRecord,
         let launch = if wake {
             let sl = rec.sleep.clone().expect("checked");
             rec.claude_session_id = uuid::Uuid::new_v4().to_string();
+            rec.started = false;
             Launch::New {
                 claude_id: rec.claude_session_id.clone(),
                 prompt: Some(crate::sleep::wake_prompt(&sl.handoff_path, sl.was_working)),
@@ -165,6 +167,10 @@ fn plan_launch(ctx: &Ctx, name: &str, mode: StartMode) -> Result<(SessionRecord,
         } else if mode == StartMode::Fresh {
             rec.claude_session_id = uuid::Uuid::new_v4().to_string();
             rec.sleep = None;
+            rec.started = false;
+            Launch::New { claude_id: rec.claude_session_id.clone(), prompt: None }
+        } else if !rec.started {
+            // Claude never got going under this id (e.g. the first start failed): create it.
             Launch::New { claude_id: rec.claude_session_id.clone(), prompt: None }
         } else {
             Launch::Resume { claude_id: rec.claude_session_id.clone() }

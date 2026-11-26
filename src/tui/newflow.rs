@@ -45,6 +45,7 @@ pub(crate) fn names_store(names: &[String]) -> Store {
                 last_restore_error: None,
                 sleep: None,
                 pending_rename: None,
+                started: true,
             })
             .collect(),
         recent_dirs: vec![],

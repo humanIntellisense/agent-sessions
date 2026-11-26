@@ -224,3 +224,22 @@ fn dotted_name_delete_stops_claude() {
     assert!(!ops::running(&ctx).contains("example.com"));
     assert!(Store::load(&t.paths).unwrap().sessions.is_empty());
 }
+
+#[test]
+fn retry_after_failed_first_start_creates_not_resumes() {
+    let t = TestEnv::new();
+    let ctx = t.ctx();
+    std::fs::create_dir_all(t.root.path().join("log")).unwrap();
+    std::fs::write(t.root.path().join("log/fail-once"), "").unwrap();
+    assert!(ops::create(&ctx, "a", &t.mkdir("a"), None).is_err());
+    let r = rec(&t, "a");
+    ops::start(&ctx, "a", StartMode::Auto).unwrap();
+    let l = t.launch_args(&r.id);
+    assert_eq!(l.len(), 2);
+    assert_eq!(&l[1][0..2], ["--session-id", r.claude_session_id.as_str()]);
+    // once Claude has started (SessionStart hook), later starts resume
+    assert!(TestEnv::wait_until(Duration::from_secs(5), || rec(&t, "a").started));
+    t.tmux.kill_server();
+    ops::start(&ctx, "a", StartMode::Auto).unwrap();
+    assert_eq!(&t.launch_args(&r.id)[2][0..2], ["--resume", r.claude_session_id.as_str()]);
+}

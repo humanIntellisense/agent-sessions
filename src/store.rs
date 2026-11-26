@@ -29,6 +29,14 @@ pub struct SessionRecord {
     pub sleep: Option<SleepInfo>,
     #[serde(default)]
     pub pending_rename: Option<String>,
+    /// Set once Claude has actually started a conversation under `claude_session_id`
+    /// (SessionStart hook). Until then a start must create it, not resume it.
+    #[serde(default = "yes")]
+    pub started: bool,
+}
+
+fn yes() -> bool {
+    true
 }
 
 #[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]

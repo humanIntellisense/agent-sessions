@@ -16,6 +16,7 @@ fn rec(name: &str) -> SessionRecord {
         last_restore_error: None,
         sleep: None,
         pending_rename: None,
+        started: true,
     }
 }
 

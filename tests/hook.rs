@@ -18,6 +18,7 @@ fn seed(t: &TestEnv) -> SessionRecord {
         last_restore_error: None,
         sleep: Some(SleepInfo { slept_at: Utc::now(), handoff_path: "/h.md".into(), was_working: true, handoff_ok: true }),
         pending_rename: None,
+        started: true,
     };
     let r2 = r.clone();
     Store::update(&t.paths, |s| {

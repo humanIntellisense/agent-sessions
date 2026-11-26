@@ -80,6 +80,7 @@ pub fn handle(
                         r.claude_session_id = cid;
                     }
                     r.sleep = None;
+                    r.started = true;
                 }
                 Ok(())
             })?;
