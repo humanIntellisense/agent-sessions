@@ -100,7 +100,7 @@ fn new_flow_digit_picks_recent_and_empty_prompt_is_none() {
     let d = tempfile::tempdir().unwrap();
     let a = d.path().join("infra");
     std::fs::create_dir_all(&a).unwrap();
-    let mut f = NewFlow::start(&[a.clone()], Path::new("/"));
+    let mut f = NewFlow::start(std::slice::from_ref(&a), Path::new("/"));
     f.on_key(key('1'), &[]);
     assert!(matches!(f, NewFlow::Name { .. }));
     f.on_key(code(KeyCode::Enter), &[]);

@@ -263,18 +263,16 @@ pub fn uninstall(paths: &Paths, purge: bool) -> Result<()> {
         let _ = cmd_ok("launchctl", &["bootout", &format!("gui/{uid}/{LAUNCHD_LABEL}")]);
         let _ = std::fs::remove_file(launchd_plist_path()?);
     } else {
-        if let Ok(unit) = systemd_unit_path() {
-            if unit.exists() {
+        if let Ok(unit) = systemd_unit_path()
+            && unit.exists() {
                 let _ = cmd_ok("systemctl", &["--user", "disable", UNIT_NAME]);
                 let _ = std::fs::remove_file(unit);
                 let _ = cmd_ok("systemctl", &["--user", "daemon-reload"]);
             }
-        }
-        if let Some(existing) = cmd_out("crontab", &["-l"]) {
-            if existing.contains(CRON_TAG) {
+        if let Some(existing) = cmd_out("crontab", &["-l"])
+            && existing.contains(CRON_TAG) {
                 write_crontab(&merge_crontab(&existing, None))?;
             }
-        }
     }
     let _ = std::fs::remove_file(paths.tmux_conf());
     let _ = std::fs::remove_file(paths.hooks_file());

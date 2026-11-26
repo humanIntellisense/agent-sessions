@@ -74,11 +74,10 @@ impl App {
     pub fn set_rows(&mut self, rows: Vec<Row>) {
         let current = self.selected_row().map(|r| r.name.clone());
         self.rows = rows;
-        if let Some(name) = current {
-            if let Some(i) = self.visible_rows().iter().position(|r| r.name == name) {
+        if let Some(name) = current
+            && let Some(i) = self.visible_rows().iter().position(|r| r.name == name) {
                 self.selected = i;
             }
-        }
         self.clamp();
     }
 

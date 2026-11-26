@@ -77,11 +77,10 @@ pub fn find_claude(path_var: Option<&std::ffi::OsStr>, home: &Path, cache: &Path
         }
         return Some(found);
     }
-    if let Some(cached) = std::fs::read_to_string(cache).ok().map(|s| std::path::PathBuf::from(s.trim())) {
-        if is_executable(&cached) {
+    if let Some(cached) = std::fs::read_to_string(cache).ok().map(|s| std::path::PathBuf::from(s.trim()))
+        && is_executable(&cached) {
             return Some(cached);
         }
-    }
     [
         home.join(".local/bin/claude"),
         home.join(".claude/local/claude"),

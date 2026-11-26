@@ -132,11 +132,10 @@ pub fn context_tokens(transcript: &Path) -> Option<u64> {
     let key = (meta.len(), meta.modified().ok()?);
     let mut guard = TOKEN_CACHE.lock().unwrap_or_else(|e| e.into_inner());
     let cache = guard.get_or_insert_with(HashMap::new);
-    if let Some(&(len, mtime, tokens)) = cache.get(transcript) {
-        if (len, mtime) == key {
+    if let Some(&(len, mtime, tokens)) = cache.get(transcript)
+        && (len, mtime) == key {
             return tokens;
         }
-    }
     let tokens = read_context_tokens(transcript);
     if cache.len() >= TOKEN_CACHE_MAX {
         cache.clear();
