@@ -36,6 +36,21 @@ pub fn shell_argv(shell: &str, args: &[String]) -> Vec<String> {
     vec![shell.to_string(), "-lc".to_string(), shell_words::join(args)]
 }
 
+/// The user's login shell: their /etc/passwd entry first (cron sets SHELL=/bin/sh), then $SHELL, then /bin/sh.
 pub fn login_shell() -> String {
-    std::env::var("SHELL").ok().filter(|s| !s.is_empty()).unwrap_or_else(|| "/bin/sh".to_string())
+    let user = std::env::var("USER").or_else(|_| std::env::var("LOGNAME")).unwrap_or_default();
+    std::fs::read_to_string("/etc/passwd")
+        .ok()
+        .and_then(|pw| shell_from_passwd(&pw, &user))
+        .or_else(|| std::env::var("SHELL").ok().filter(|s| !s.is_empty()))
+        .unwrap_or_else(|| "/bin/sh".to_string())
+}
+
+pub fn shell_from_passwd(passwd: &str, user: &str) -> Option<String> {
+    passwd
+        .lines()
+        .map(|l| l.split(':').collect::<Vec<_>>())
+        .find(|f| f.len() >= 7 && f[0] == user)
+        .map(|f| f[6].trim().to_string())
+        .filter(|s| !s.is_empty())
 }

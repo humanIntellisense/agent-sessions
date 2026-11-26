@@ -1,0 +1,90 @@
+use sessions::install::*;
+use std::path::Path;
+
+#[test]
+fn tmux_conf_has_ctrl_q_and_status() {
+    let c = tmux_conf_contents();
+    for line in [
+        "set -g mouse off",
+        "set -g history-limit 50000",
+        "set -g escape-time 10",
+        r##"set -g status-left "#S ""##,
+        r#"set -g status-right "^Q back to sessions""#,
+        "bind -n C-q detach-client",
+    ] {
+        assert!(c.lines().any(|l| l == line), "missing: {line}");
+    }
+}
+
+#[test]
+fn hooks_json_has_all_events_and_quoted_bin() {
+    let v = hooks_settings_json(Path::new("/opt/my apps/sessions"));
+    for ev in ["SessionStart", "UserPromptSubmit", "PreToolUse", "PostToolUse", "Notification", "Stop", "SessionEnd"] {
+        let cmd = v["hooks"][ev][0]["hooks"][0]["command"].as_str().unwrap();
+        assert_eq!(cmd, format!("'/opt/my apps/sessions' hook {ev}"));
+        assert_eq!(v["hooks"][ev][0]["hooks"][0]["type"], "command");
+    }
+    assert_eq!(v["hooks"]["PreToolUse"][0]["matcher"], "*");
+    assert!(v["hooks"]["Stop"][0].get("matcher").is_none());
+}
+
+#[test]
+fn systemd_unit_keeps_processes() {
+    let u = systemd_unit(Path::new("/home/u/.local/bin/sessions"));
+    for l in [
+        "Type=oneshot",
+        "RemainAfterExit=yes",
+        "KillMode=process",
+        "ExecStart=/home/u/.local/bin/sessions restore",
+        "After=network-online.target",
+        "Wants=network-online.target",
+        "WantedBy=default.target",
+    ] {
+        assert!(u.lines().any(|x| x == l), "missing: {l}\n{u}");
+    }
+}
+
+#[test]
+fn launchd_plist_is_valid_xml_with_args() {
+    let p = launchd_plist(Path::new("/Users/u/bin/sessions"));
+    assert!(p.starts_with("<?xml"));
+    assert!(p.contains("<string>dev.sessions.restore</string>"));
+    assert!(p.contains("<string>/Users/u/bin/sessions</string>\n        <string>restore</string>\n        <string>--wait-network</string>"));
+    assert!(p.contains("<key>RunAtLoad</key>\n    <true/>"));
+    assert!(p.contains("<key>AbandonProcessGroup</key>\n    <true/>"));
+    assert!(p.contains("/opt/homebrew/bin:/usr/local/bin:/usr/bin:/bin"));
+    assert!(launchd_plist(Path::new("/a&b/s")).contains("/a&amp;b/s"));
+}
+
+#[test]
+fn merge_crontab_replaces_tagged_line() {
+    let line = cron_line(Path::new("/home/u/bin/sessions"));
+    assert_eq!(line, "@reboot /home/u/bin/sessions restore --wait-network # sessions-restore");
+    let existing = "MAILTO=me\n0 * * * * backup\n@reboot /old/sessions restore # sessions-restore\n";
+    let merged = merge_crontab(existing, Some(&line));
+    assert_eq!(merged, format!("MAILTO=me\n0 * * * * backup\n{line}\n"));
+    assert_eq!(merge_crontab(&merged, None), "MAILTO=me\n0 * * * * backup\n");
+    assert_eq!(merge_crontab("", Some(&line)), format!("{line}\n"));
+}
+
+#[test]
+fn os_release_hints() {
+    assert_eq!(hint_for_os_release("NAME=Fedora\nID=fedora\n"), "sudo dnf install tmux");
+    assert_eq!(hint_for_os_release("ID=ubuntu\nID_LIKE=debian\n"), "sudo apt install tmux");
+    assert_eq!(hint_for_os_release("ID=linuxmint\nID_LIKE=\"ubuntu debian\"\n"), "sudo apt install tmux");
+    assert_eq!(hint_for_os_release("ID=alpine\n"), "sudo apk add tmux");
+    assert_eq!(hint_for_os_release("ID=arch\n"), "sudo pacman -S tmux");
+    assert_eq!(hint_for_os_release("ID=\"opensuse-tumbleweed\"\nID_LIKE=\"opensuse suse\"\n"), "sudo zypper install tmux");
+    assert_eq!(hint_for_os_release("ID=void\n"), "sudo xbps-install tmux");
+    assert_eq!(hint_for_os_release("ID=rocky\nID_LIKE=\"rhel centos fedora\"\n"), "sudo dnf install tmux");
+    assert_eq!(hint_for_os_release("ID=weird\n"), "install tmux with your package manager");
+}
+
+#[test]
+fn shell_from_passwd_finds_user() {
+    use sessions::claude::shell_from_passwd;
+    let pw = "root:x:0:0:root:/root:/bin/bash\nu:x:1000:1000:U:/home/u:/usr/bin/zsh\n";
+    assert_eq!(shell_from_passwd(pw, "u").as_deref(), Some("/usr/bin/zsh"));
+    assert_eq!(shell_from_passwd(pw, "nobody"), None);
+    assert_eq!(shell_from_passwd("bad:x:1:1::/h:\n", "bad"), None);
+}

@@ -51,3 +51,271 @@ fn write_if_changed(path: &Path, bytes: &[u8]) -> Result<()> {
     }
     write_atomic(path, bytes)
 }
+
+// ---------- autostart ----------
+
+const UNIT_NAME: &str = "sessions-restore.service";
+const LAUNCHD_LABEL: &str = "dev.sessions.restore";
+const CRON_TAG: &str = "# sessions-restore";
+
+#[derive(Debug, Clone, PartialEq)]
+pub enum Autostart {
+    Systemd,
+    Cron,
+    Launchd,
+    Manual(String),
+}
+
+fn quoted(bin: &Path) -> String {
+    shell_words::quote(&bin.display().to_string()).into_owned()
+}
+
+pub fn systemd_unit(bin: &Path) -> String {
+    format!(
+        "[Unit]
+Description=Restore sessions (Claude Code in tmux)
+Wants=network-online.target
+After=network-online.target
+
+[Service]
+Type=oneshot
+RemainAfterExit=yes
+KillMode=process
+ExecStart={} restore
+
+[Install]
+WantedBy=default.target
+",
+        quoted(bin)
+    )
+}
+
+fn xml_escape(s: &str) -> String {
+    s.replace('&', "&amp;").replace('<', "&lt;").replace('>', "&gt;")
+}
+
+pub fn launchd_plist(bin: &Path) -> String {
+    format!(
+        r#"<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+    <key>Label</key>
+    <string>{LAUNCHD_LABEL}</string>
+    <key>ProgramArguments</key>
+    <array>
+        <string>{}</string>
+        <string>restore</string>
+        <string>--wait-network</string>
+    </array>
+    <key>RunAtLoad</key>
+    <true/>
+    <key>AbandonProcessGroup</key>
+    <true/>
+    <key>EnvironmentVariables</key>
+    <dict>
+        <key>PATH</key>
+        <string>/opt/homebrew/bin:/usr/local/bin:/usr/bin:/bin</string>
+    </dict>
+</dict>
+</plist>
+"#,
+        xml_escape(&bin.display().to_string())
+    )
+}
+
+pub fn cron_line(bin: &Path) -> String {
+    format!("@reboot {} restore --wait-network {CRON_TAG}", quoted(bin))
+}
+
+/// Drop any line we added before, then append `line` (if any).
+pub fn merge_crontab(existing: &str, line: Option<&str>) -> String {
+    let mut out: String = existing
+        .lines()
+        .filter(|l| !l.trim_end().ends_with(CRON_TAG))
+        .map(|l| format!("{l}\n"))
+        .collect();
+    if let Some(line) = line {
+        out.push_str(line);
+        out.push('\n');
+    }
+    out
+}
+
+fn home() -> Result<std::path::PathBuf> {
+    std::env::var_os("HOME").map(Into::into).ok_or_else(|| anyhow::anyhow!("HOME is not set"))
+}
+
+fn cmd_ok(prog: &str, args: &[&str]) -> bool {
+    std::process::Command::new(prog)
+        .args(args)
+        .stdout(std::process::Stdio::null())
+        .stderr(std::process::Stdio::null())
+        .status()
+        .is_ok_and(|s| s.success())
+}
+
+fn cmd_out(prog: &str, args: &[&str]) -> Option<String> {
+    let out = std::process::Command::new(prog).args(args).output().ok()?;
+    out.status.success().then(|| String::from_utf8_lossy(&out.stdout).trim().to_string())
+}
+
+pub fn detect_autostart() -> Autostart {
+    if cfg!(target_os = "macos") {
+        return Autostart::Launchd;
+    }
+    if cmd_ok("systemctl", &["--user", "show-environment"]) {
+        return Autostart::Systemd;
+    }
+    if cmd_ok("sh", &["-c", "command -v crontab"]) {
+        return Autostart::Cron;
+    }
+    Autostart::Manual(
+        "No systemd user manager or cron found. Make your init system run `sessions restore --wait-network` as your user at boot."
+            .into(),
+    )
+}
+
+fn systemd_unit_path() -> Result<std::path::PathBuf> {
+    let base = std::env::var_os("XDG_CONFIG_HOME").map(Into::into).unwrap_or(home()?.join(".config"));
+    Ok(base.join("systemd/user").join(UNIT_NAME))
+}
+
+fn launchd_plist_path() -> Result<std::path::PathBuf> {
+    Ok(home()?.join("Library/LaunchAgents").join(format!("{LAUNCHD_LABEL}.plist")))
+}
+
+fn write_crontab(contents: &str) -> Result<()> {
+    use std::io::Write;
+    let mut child = std::process::Command::new("crontab").arg("-").stdin(std::process::Stdio::piped()).spawn()?;
+    child.stdin.take().expect("piped").write_all(contents.as_bytes())?;
+    if !child.wait()?.success() {
+        anyhow::bail!("crontab - failed");
+    }
+    Ok(())
+}
+
+/// One-time setup. Prints what it did; returns the autostart method chosen.
+pub fn install(paths: &Paths, bin: &Path) -> Result<Autostart> {
+    ensure_generated(paths, bin)?;
+    let method = detect_autostart();
+    match &method {
+        Autostart::Systemd => {
+            write_atomic(&systemd_unit_path()?, systemd_unit(bin).as_bytes())?;
+            if !cmd_ok("systemctl", &["--user", "daemon-reload"]) || !cmd_ok("systemctl", &["--user", "enable", UNIT_NAME]) {
+                anyhow::bail!("could not enable {UNIT_NAME}; try: systemctl --user enable {UNIT_NAME}");
+            }
+            println!("Autostart: systemd user service {UNIT_NAME} (enabled).");
+            let user = std::env::var("USER").ok().or_else(|| cmd_out("id", &["-un"])).unwrap_or_default();
+            if cmd_ok("loginctl", &["enable-linger", &user]) {
+                println!("Linger enabled: sessions are restored at boot, before anyone logs in.");
+            } else {
+                println!("Could not enable linger. Run: sudo loginctl enable-linger {user}");
+                println!("Without it, sessions are restored when you first log in.");
+            }
+        }
+        Autostart::Cron => {
+            let existing = cmd_out("crontab", &["-l"]).unwrap_or_default();
+            write_crontab(&merge_crontab(&existing, Some(&cron_line(bin))))?;
+            println!("Autostart: @reboot entry in your crontab.");
+        }
+        Autostart::Launchd => {
+            let plist = launchd_plist_path()?;
+            write_atomic(&plist, launchd_plist(bin).as_bytes())?;
+            let uid = cmd_out("id", &["-u"]).unwrap_or_default();
+            let _ = cmd_ok("launchctl", &["bootout", &format!("gui/{uid}/{LAUNCHD_LABEL}")]);
+            if !cmd_ok("launchctl", &["bootstrap", &format!("gui/{uid}"), &plist.display().to_string()]) {
+                println!("Could not load the LaunchAgent; it will load at your next login.");
+            }
+            println!("Autostart: LaunchAgent {LAUNCHD_LABEL}.");
+            println!("On macOS sessions are restored when you log in (Claude's sign-in lives in the login Keychain).");
+            println!("Turn on automatic login if you want them back right after a reboot.");
+        }
+        Autostart::Manual(msg) => println!("{msg}"),
+    }
+    Ok(method)
+}
+
+pub fn uninstall(paths: &Paths, purge: bool) -> Result<()> {
+    if cfg!(target_os = "macos") {
+        let uid = cmd_out("id", &["-u"]).unwrap_or_default();
+        let _ = cmd_ok("launchctl", &["bootout", &format!("gui/{uid}/{LAUNCHD_LABEL}")]);
+        let _ = std::fs::remove_file(launchd_plist_path()?);
+    } else {
+        if let Ok(unit) = systemd_unit_path() {
+            if unit.exists() {
+                let _ = cmd_ok("systemctl", &["--user", "disable", UNIT_NAME]);
+                let _ = std::fs::remove_file(unit);
+                let _ = cmd_ok("systemctl", &["--user", "daemon-reload"]);
+            }
+        }
+        if let Some(existing) = cmd_out("crontab", &["-l"]) {
+            if existing.contains(CRON_TAG) {
+                write_crontab(&merge_crontab(&existing, None))?;
+            }
+        }
+    }
+    let _ = std::fs::remove_file(paths.tmux_conf());
+    let _ = std::fs::remove_file(paths.hooks_file());
+    if purge {
+        let _ = std::fs::remove_dir_all(&paths.config_dir);
+        let _ = std::fs::remove_dir_all(&paths.state_dir);
+    }
+    println!("Autostart removed.{}", if purge { " Saved sessions and hand-offs deleted." } else { " Saved sessions kept." });
+    Ok(())
+}
+
+// ---------- requirements ----------
+
+pub fn hint_for_os_release(contents: &str) -> String {
+    let field = |key: &str| {
+        contents
+            .lines()
+            .find_map(|l| l.strip_prefix(&format!("{key}=")))
+            .map(|v| v.trim_matches('"').to_lowercase())
+            .unwrap_or_default()
+    };
+    let ids = format!("{} {}", field("ID"), field("ID_LIKE"));
+    let has = |w: &str| ids.split_whitespace().any(|x| x == w || x.starts_with(&format!("{w}-")));
+    let hint = if has("fedora") || has("rhel") || has("centos") {
+        "sudo dnf install tmux"
+    } else if has("debian") || has("ubuntu") {
+        "sudo apt install tmux"
+    } else if has("arch") {
+        "sudo pacman -S tmux"
+    } else if has("alpine") {
+        "sudo apk add tmux"
+    } else if has("opensuse") || has("suse") {
+        "sudo zypper install tmux"
+    } else if has("void") {
+        "sudo xbps-install tmux"
+    } else {
+        "install tmux with your package manager"
+    };
+    hint.to_string()
+}
+
+pub fn tmux_install_hint() -> String {
+    if cfg!(target_os = "macos") {
+        return "brew install tmux".to_string();
+    }
+    hint_for_os_release(&std::fs::read_to_string("/etc/os-release").unwrap_or_default())
+}
+
+/// Wait until api.anthropic.com:443 accepts a TCP connection, retrying every 2 s.
+pub fn wait_network(timeout: std::time::Duration) -> bool {
+    use std::net::{TcpStream, ToSocketAddrs};
+    let start = std::time::Instant::now();
+    loop {
+        let ok = ("api.anthropic.com", 443).to_socket_addrs().ok().and_then(|mut a| a.next()).is_some_and(|addr| {
+            TcpStream::connect_timeout(&addr, std::time::Duration::from_secs(3)).is_ok()
+        });
+        if ok {
+            return true;
+        }
+        if start.elapsed() >= timeout {
+            return false;
+        }
+        std::thread::sleep(std::time::Duration::from_secs(2));
+    }
+}
