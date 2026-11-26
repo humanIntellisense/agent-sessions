@@ -1,104 +1,157 @@
-# sessions
+<div align="center">
 
-A keyboard-only terminal app for running several Claude Code sessions on one machine and reaching them over SSH from a phone or a laptop.
+# agent-sessions
 
-Each session is Claude Code running in its own folder inside a dedicated tmux server, with Remote Control on, so it also shows up in the Claude mobile app. Sessions come back after a reboot, resuming the same conversation. `sleep` pauses every session, has each one write hand-off notes, and closes them; next time they start with a clean context from those notes.
+**Run a fleet of Claude Code sessions on one machine. Check on them from your phone over SSH.**
+Keyboard only. Survives reboots. Puts sessions to sleep with hand-off notes and wakes them with a clean context.
 
-Works on any Linux distribution and on macOS. Needs only **tmux** (3.0 or later) and **Claude Code**.
+[![CI](https://github.com/humanIntellisense/agent-sessions/actions/workflows/ci.yml/badge.svg)](https://github.com/humanIntellisense/agent-sessions/actions/workflows/ci.yml)
+[![Release](https://img.shields.io/github/v/release/humanIntellisense/agent-sessions?sort=semver)](https://github.com/humanIntellisense/agent-sessions/releases)
+[![License: MIT](https://img.shields.io/badge/license-MIT-blue.svg)](LICENSE)
+![Linux | macOS](https://img.shields.io/badge/platform-Linux%20%7C%20macOS-lightgrey)
+![Rust](https://img.shields.io/badge/built%20with-Rust-orange)
+
+<img src="docs/images/demo.gif" alt="The session list on a phone-sized terminal: moving between sessions updates the live preview below" width="360">
+
+</div>
+
+---
+
+You start Claude Code on a server in `screen` or `tmux`, give it a task, detach, and later SSH in from your phone to see whether it needs you. With three or four sessions that gets old fast: which one is asking for permission, which one finished, which folder was that, and why are they all gone after the reboot?
+
+`sessions` is a small terminal app that does that bookkeeping for you:
+
+- **One list, every session.** Name, folder, live status, context size and time since the last change, with the ones that need you at the top.
+- **Made for a phone over SSH.** Keyboard only, readable at 45 columns, two-line tabs with a live preview underneath. Works in Termius, JuiceSSH and any normal terminal.
+- **Status you can trust.** Status comes from Claude Code's own hooks, not from scraping the screen: `● waiting feedback`, `⠹ working`, `✓ finished`.
+- **Attach in one key, detach with Ctrl+Q.** Each session is Claude Code in its own tmux session. Your own tmux setup is untouched.
+- **Remote Control on.** Every session also shows up by name in the Claude mobile and web apps.
+- **Back after a reboot.** Sessions restart at boot and resume the same conversation, before anyone logs in.
+- **Sleep and wake.** `sessions sleep` pauses every session, has each write hand-off notes, and closes it. On wake, each starts a fresh conversation from its notes. The ones that were mid-task carry on; the others wait for you.
+
+<table>
+<tr>
+<td width="34%"><img src="docs/images/phone.png" alt="Phone layout: two-line tabs with the preview below"></td>
+<td><img src="docs/images/wide.png" alt="Laptop layout: tabs on the left, live preview on the right"><br><br><img src="docs/images/new-session.png" alt="New session: pick a recent folder or type a path"></td>
+</tr>
+</table>
 
 ## Install
 
-```sh
-# build (or download a release binary)
-cargo build --release
-cp target/release/sessions ~/.local/bin/
+You need **tmux 3.0+** and **[Claude Code](https://docs.claude.com/en/docs/claude-code/overview)** signed in on the machine that runs the sessions.
 
+**Prebuilt binary** (Linux x86_64/arm64, static; macOS Intel/Apple Silicon):
+
+```sh
+curl -fsSL https://raw.githubusercontent.com/humanIntellisense/agent-sessions/main/install.sh | sh
 sessions install
 ```
 
-`install` writes its config and sets up restore at boot:
+**With Cargo:**
 
-| System | Restore runs | How |
-|---|---|---|
-| Linux with systemd | at boot, before anyone logs in | user service `sessions-restore.service` + `loginctl enable-linger` |
-| Linux without systemd | at boot | `@reboot` line in your crontab |
-| macOS | when you log in | LaunchAgent `dev.sessions.restore` |
-
-On macOS Claude Code keeps its sign-in in the login Keychain, which stays locked until you log in. Turn on automatic login if you want sessions back right after a reboot.
-
-If linger can't be enabled without root, `install` prints the `sudo loginctl enable-linger <you>` command to run.
-
-## Use
-
-Run `sessions` to open the list:
-
-```
- sessions                         2 need you
- server-admin  ✻ 48k                     2m     ← selected (darker band)
- ~/infra                 ● waiting feedback
- backup-scripts  ✻ 12k                  14m
- ~/scripts                       ✓ finished
- api-refactor  ✻ 103k                   now
- ~/dev/api                        ⠹ working
- ── server-admin ──────────────────────────
- ❯ Allow bash: systemctl restart nginx?
- ↵ attach  n new  r rename  d delete  ? help
+```sh
+cargo install --git https://github.com/humanIntellisense/agent-sessions
+sessions install
 ```
 
-Each session is a two-line tab: name, Claude, current context size in tokens, and time since the last change; then the folder and the status.
-● waiting feedback (a permission or a question) · ✓ finished, ready for the next task · ⠹ working (animated) · ○ stopped · z asleep.
-"Need you" counts ● and ✓. On a phone the list shows up to 5 tabs (scroll for more) with a live preview of the selected session below it; terminals 100 columns or wider show the preview on the right.
+**From source:**
 
-| Key | Action |
+```sh
+git clone https://github.com/humanIntellisense/agent-sessions && cd agent-sessions
+cargo build --release && cp target/release/sessions ~/.local/bin/
+sessions install
+```
+
+`sessions install` writes the config and sets up restore at boot (systemd user service + linger on Linux, `@reboot` cron without systemd, a LaunchAgent on macOS). Run it once.
+
+<details>
+<summary>tmux on your system</summary>
+
+| System | Command |
 |---|---|
-| j/k, ↑/↓ | move |
-| Enter | attach (starts it first if stopped) |
-| 1–9 | attach to row N |
-| **Ctrl+Q** | inside a session: back to the list |
-| n | new session: folder → name → optional first task |
-| r | rename |
-| d | delete (confirm with y) |
-| s / S | start a stopped session: resume / fresh conversation; `s` on an asleep one wakes it |
-| z / Z | sleep the selected session / all sessions (confirm with y) |
-| / | filter by name |
-| ? | help |
-| q | quit the list (sessions keep running) |
+| Debian, Ubuntu | `sudo apt install tmux` |
+| Fedora, RHEL | `sudo dnf install tmux` |
+| Arch | `sudo pacman -S tmux` |
+| openSUSE | `sudo zypper install tmux` |
+| Alpine | `sudo apk add tmux` |
+| macOS | `brew install tmux` |
 
-In the new-session screen, ↑/↓ or 1–9 pick a recent folder; typing goes into the path field, and Tab completes folder names.
+</details>
 
-The first time Claude Code runs in a folder it asks whether you trust it. That session shows as ● "Claude asks whether you trust this folder"; attach and answer.
-
-### Commands
-
-```
-sessions new <name> [--dir D] [--prompt P] [--attach]
-sessions ls
-sessions attach <name>
-sessions restore [--wait-network]
-sessions sleep [name…]
-sessions wake [name…]
-sessions install
-sessions uninstall [--purge]
-```
-
-### Sleep and wake
-
-`sessions sleep` (or `Z` in the list) interrupts sessions that are working, asks each to write hand-off notes (goal, done, in progress, next steps, open questions, relevant files), and closes them. Notes are kept in `~/.local/state/sessions/handoffs/<session>/` (last 5 per session).
-
-On the next start (at boot, `s`, or `sessions wake`) each session begins a fresh conversation that reads its notes. Sessions that were mid-task continue the work; the others read the notes and wait for you. A session that failed to write notes in 5 minutes resumes its old conversation instead.
-
-## Files
-
-- `~/.config/sessions/sessions.json`: saved sessions
-- `~/.config/sessions/tmux.conf`: config for the dedicated `tmux -L sessions` server (your own tmux is untouched)
-- `~/.config/sessions/claude-hooks.json`: hooks passed to Claude with `--settings`, only for these sessions (your `~/.claude/settings.json` is untouched)
-- `~/.local/state/sessions/`: status files, hand-offs, `hook.log`
-
-`XDG_CONFIG_HOME` and `XDG_STATE_HOME` are honoured.
-
-## Uninstall
+## Quick start
 
 ```sh
-sessions uninstall           # remove restore at boot and generated files, keep saved sessions
-sessions uninstall --purge   # also delete saved sessions and hand-off notes
+sessions                 # open the list
 ```
+
+Press `n`, pick a folder, give the session a name and (optionally) a first task. Claude starts in that folder. Press `Enter` to attach, talk to Claude, and press **Ctrl+Q** to come back to the list. Press `q` to close the list; the sessions keep running.
+
+From a script or another shell:
+
+```sh
+sessions new api --dir ~/dev/api --prompt "Run the tests and fix what fails"
+sessions ls
+sessions attach api
+```
+
+## Keys
+
+| Key | In the list |
+|---|---|
+| `j` `k` / `↑` `↓` | move |
+| `Enter` | attach (starts it first if stopped) |
+| `1`–`9` | attach to row N |
+| `n` | new session |
+| `r` | rename |
+| `d` | delete (`y` to confirm) |
+| `s` / `S` | start a stopped session: resume / fresh conversation (`s` wakes an asleep one) |
+| `z` / `Z` | sleep the selected / all sessions |
+| `/` | filter by name |
+| `?` | help |
+| `q` | close the list (sessions keep running) |
+| **`Ctrl+Q`** | inside a session: back to the list |
+
+## Sleep and wake
+
+```sh
+sessions sleep            # all running sessions; or: sessions sleep api blog
+sessions wake             # all asleep sessions;  or: sessions wake api
+```
+
+Sleep interrupts work in progress, asks each session to write hand-off notes (goal, what is done, what was in progress, next steps, open questions, relevant files), waits for the file, and closes Claude. Wake starts each session with an empty context and a first message pointing at its notes. Handy before a reboot, a long weekend, or when contexts have grown large. The token count on each tab tells you which ones are getting there.
+
+## How it works
+
+```
+ you ──ssh──▶ sessions (TUI) ──▶ tmux -L sessions ──▶ claude --remote-control … (one per session)
+                   ▲                                        │
+                   └──── status files ◀── sessions hook ◀───┘  (Claude Code hooks)
+```
+
+- Sessions live on a **dedicated tmux server** (`tmux -L sessions`) with its own config, so your tmux, keys and themes are left alone.
+- Claude is started with `--settings` pointing at a generated hooks file. The hooks call `sessions hook …`, which writes one small status file per session. Your `~/.claude/settings.json` is never touched.
+- Saved sessions are a JSON file. At boot, `sessions restore` starts every saved session with `claude --resume <id>`, so the conversation continues.
+
+The [manual](docs/MANUAL.md) covers every command, the files on disk, autostart on each platform, environment variables and troubleshooting.
+
+## FAQ
+
+**Does it work with my phone's SSH app?** Yes. It was built on Termius and JuiceSSH. The layout switches to stacked tabs below 100 columns, and colours fall back to the 256-colour palette when the terminal doesn't announce 24-bit colour.
+
+**Do I need Remote Control?** No. It's turned on so the sessions are also reachable from the Claude apps, but everything works over SSH alone.
+
+**Does it cost extra tokens?** No. `sessions` only reads Claude's own status hooks and the size of each conversation. The only prompts it sends are the hand-off request on sleep and the "read your notes" message on wake.
+
+**Can I still use `claude` directly?** Of course. Only the sessions you create with `sessions` are managed; everything else is untouched.
+
+**Windows?** Not natively (it needs tmux). Inside WSL it behaves like Linux.
+
+## Contributing
+
+Bug reports, ideas and pull requests are welcome. See [CONTRIBUTING.md](CONTRIBUTING.md). The test suite runs against a fake `claude`, so you don't need an account to hack on it.
+
+## License
+
+[MIT](LICENSE) © 2026 Emmanuel Orfanakis
+
+*Not affiliated with or endorsed by Anthropic. Claude and Claude Code are trademarks of Anthropic.*

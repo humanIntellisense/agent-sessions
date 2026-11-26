@@ -1,0 +1,229 @@
+# sessions manual
+
+`sessions` manages Claude Code sessions that run inside a dedicated tmux server. This manual covers everything the [README](../README.md) leaves out.
+
+- [Concepts](#concepts)
+- [The list](#the-list)
+- [Creating sessions](#creating-sessions)
+- [Attaching and detaching](#attaching-and-detaching)
+- [Statuses](#statuses)
+- [Commands](#commands)
+- [Sleep and wake](#sleep-and-wake)
+- [Restore at boot](#restore-at-boot)
+- [Files](#files)
+- [Environment variables](#environment-variables)
+- [Phones and SSH apps](#phones-and-ssh-apps)
+- [Troubleshooting](#troubleshooting)
+- [Uninstall](#uninstall)
+
+## Concepts
+
+A **session** is a name, a folder and a Claude Code conversation. While it runs, it is a tmux session of the same name on the `sessions` tmux server, with `claude` running in the session's folder:
+
+```
+claude --session-id <id> -n <name> --remote-control <name> --settings ~/.config/sessions/claude-hooks.json [first task]
+```
+
+Claude is started through your login shell (`$SHELL -lc …`), so your `PATH` and profile apply, the same as when you type `claude` yourself.
+
+Saved sessions outlive the tmux server. When a session isn't running (after a reboot, a crash or a sleep), it stays in the list as stopped or asleep and can be started again with its conversation.
+
+## The list
+
+Run `sessions` with no arguments.
+
+![Phone layout](images/phone.png)
+
+Each session is a two-line tab:
+
+```
+ server-admin  ✻ 48k                     2m     name · Claude · context size · last change
+ ~/infra                 ● waiting feedback     folder · status · tags
+```
+
+- **Context size** is the number of tokens in the conversation's current context, read from the end of Claude's own transcript. It shows `–` until the first reply.
+- **Last change** is the time since the status last changed.
+- **Tags** add detail: `interrupted` (it was working when the machine went down), `hand-off` / `no hand-off` (asleep, with or without notes), or a restore error.
+
+Sessions are sorted by what needs you: waiting first, then finished, working, then stopped and asleep. Newest first within each group. The header counts the sessions that need you (waiting + finished).
+
+**Layout.** Below 100 columns the list shows up to 5 tabs, scrolling as you move, with a live preview of the selected session underneath. On a very short screen it shows fewer tabs so the preview keeps some room. From 100 columns the preview sits to the right.
+
+When space runs out, the second line keeps the status first, then the folder's own name (`…/projects/api`), then the tags, and cuts the rest of the path.
+
+### Keys
+
+| Key | Action |
+|---|---|
+| `j` `k` / `↑` `↓` | move |
+| `Enter` | attach; a stopped session is started first (resuming its conversation) |
+| `1`–`9` | attach to row N |
+| `n` | new session |
+| `r` | rename (Enter to save, Esc to cancel) |
+| `d` | delete: stops Claude and forgets the session (`y` to confirm). The folder and Claude's own transcript are left alone. |
+| `s` | start a stopped session (resume), or wake an asleep one |
+| `S` | start fresh: a new conversation in the same folder |
+| `z` | sleep the selected session (`y` to confirm) |
+| `Z` | sleep every running session (`y` to confirm) |
+| `/` | filter by name; Esc clears |
+| `?` | help |
+| `q` | close the list. Sessions keep running. While a sleep is in progress, `q` asks for a second `q`. |
+
+![Help](images/help.png)
+
+## Creating sessions
+
+Press `n` in the list:
+
+1. **Folder.** `↑`/`↓` or `1`–`9` pick one of your recent folders. Or type a path: `~` works, and Tab completes folder names. The folder must exist.
+2. **Name.** Suggested from the folder name. Letters, digits, `.`, `_` and `-`; it must be unique.
+3. **First task** (optional). Sent to Claude as the first message. Leave it empty to start Claude idle.
+
+![New session](images/new-session.png)
+
+After it starts you can attach right away (Enter) or go back to the list (Esc).
+
+From the command line:
+
+```sh
+sessions new <name> [--dir <folder>] [--prompt "<first task>"] [--attach]
+```
+
+`--dir` defaults to the current folder.
+
+**Trusting a folder.** The first time Claude Code opens a folder it asks whether you trust it, and it reports no status until you answer. The list detects that question and shows the session as `● waiting feedback` with "Claude asks whether you trust this folder". Attach and answer it once.
+
+## Attaching and detaching
+
+`Enter` in the list, or `sessions attach <name>`, attaches your terminal to the session. You are now talking to Claude directly. The bottom bar shows the session name and `^Q back to sessions`.
+
+Press **Ctrl+Q** to detach and return to the list. Claude keeps running. Closing the terminal or losing the SSH connection has the same effect.
+
+The `sessions` tmux server has the mouse off and a 50,000-line scrollback. Its prefix key is tmux's default (`Ctrl+B`), so `Ctrl+B [` enters copy mode to scroll.
+
+## Statuses
+
+| Shown | Meaning | Comes from |
+|---|---|---|
+| `● waiting feedback` | Claude asks for a permission or a decision | `Notification` hook (or the folder-trust question) |
+| `⠹ working` | Claude is working on a prompt | `UserPromptSubmit`, `PreToolUse`, `PostToolUse` hooks |
+| `✓ finished` | Claude finished its turn and waits for the next task | `Stop` hook, or a fresh start |
+| `○ stopped` | not running (after a reboot, a crash, or Claude exited) | no tmux session |
+| `z asleep` | closed by `sleep`; will start from its hand-off notes | `sleep` |
+
+`sessions ls` prints the same states as plain text.
+
+## Commands
+
+```
+sessions                         open the list
+sessions new <name> [--dir D] [--prompt P] [--attach]
+sessions ls                      list sessions and their status
+sessions attach <name>           attach (starts it first if needed)
+sessions restore [--wait-network]
+                                 start every saved session that isn't running
+sessions sleep [name…]           sleep the named sessions, or all running ones
+sessions wake [name…]            wake the named sessions, or all asleep ones
+sessions install                 one-time setup: config files and restore at boot
+sessions uninstall [--purge]     undo install; --purge also deletes saved sessions and notes
+sessions --version
+```
+
+Exit codes: `0` on success; `1` on an error, or when `restore` could not start at least one session (the report names it and says why).
+
+## Sleep and wake
+
+Sleep is for when you want every session closed but resumable with a clean slate: before a reboot, before a holiday, or when contexts have grown large.
+
+For each running session, in parallel, `sleep`:
+
+1. interrupts work in progress (Esc), and waits up to 60 s for the screen to settle;
+2. sends a hand-off request asking Claude to write notes covering the goal, what is done, what was in progress, next steps, open questions and decisions, and relevant files and commands;
+3. waits up to 5 minutes for Claude to finish with a non-empty notes file;
+4. sends `/exit`, closing the tmux session if Claude hasn't exited after 10 s.
+
+Notes are written to `~/.local/state/sessions/handoffs/<session-id>/<timestamp>.md`. The last 5 per session are kept. The `permissions` in the generated hooks file let Claude write there without asking.
+
+On **wake** (`s` on the tab, `sessions wake`, or at boot) each session starts a **new conversation** whose first message points at its notes:
+
+- sessions that were working or waiting when they were put to sleep are told to *continue the task*;
+- the others are told to *read the notes and wait for instructions*.
+
+If a session could not write notes in time, it is shown as `asleep · no hand-off` and wakes by **resuming its old conversation** instead.
+
+## Restore at boot
+
+`sessions install` sets up `sessions restore --wait-network` to run at startup:
+
+| System | Runs | Mechanism |
+|---|---|---|
+| Linux with systemd | at boot, before anyone logs in | user unit `~/.config/systemd/user/sessions-restore.service` + `loginctl enable-linger` |
+| Linux without systemd | at boot | an `@reboot` line in your crontab, tagged `# sessions-restore` |
+| macOS | when you log in | LaunchAgent `~/Library/LaunchAgents/dev.sessions.restore.plist` |
+
+`--wait-network` waits up to 2 minutes for a network route, so Claude and Remote Control can connect.
+
+**Restore** starts every saved session that isn't running: asleep sessions wake from their notes, the rest resume their conversation (`claude --resume`). A session that was working when the machine went down is tagged `interrupted`, so you know to check on it. Claude does not continue on its own after a crash.
+
+**Linger.** On systemd, user services normally start only when you log in. Linger lets them start at boot. If `install` can't enable it without root, it prints the command: `sudo loginctl enable-linger <you>`.
+
+**macOS.** Claude Code keeps its sign-in in the login Keychain, which stays locked until you log in, so sessions are restored at login rather than at boot. Turn on automatic login if you want them back right after a reboot.
+
+**Finding `claude` at boot.** Boot-time services run with a minimal `PATH`. `install` records the full path of `claude` (in `~/.config/sessions/claude-path`), and `sessions` also looks in the usual install locations (`~/.local/bin`, `~/.claude/local`, `/opt/homebrew/bin`, `/usr/local/bin`, …).
+
+Run `sessions install` again after moving the `sessions` binary.
+
+## Files
+
+| Path | What |
+|---|---|
+| `~/.config/sessions/sessions.json` | saved sessions: name, folder, conversation id, sleep info |
+| `~/.config/sessions/tmux.conf` | config for the `tmux -L sessions` server (regenerated) |
+| `~/.config/sessions/claude-hooks.json` | hooks and permissions passed to Claude with `--settings` (regenerated) |
+| `~/.config/sessions/claude-path` | remembered path of `claude` |
+| `~/.local/state/sessions/status/<id>.json` | live status per session |
+| `~/.local/state/sessions/handoffs/<id>/` | hand-off notes |
+| `~/.local/state/sessions/hook.log` | errors from the status hooks |
+
+`XDG_CONFIG_HOME` and `XDG_STATE_HOME` are honoured. Writes are atomic, and `sessions.json` is updated under a file lock, so several `sessions` processes can run at once.
+
+Your own `~/.claude/settings.json`, your tmux server and your tmux config are never modified.
+
+## Environment variables
+
+| Variable | Effect |
+|---|---|
+| `SESSIONS_TMUX_SOCKET` | tmux socket name instead of `sessions` (handy for a second, separate set of sessions) |
+| `SESSIONS_CLAUDE_BIN` | path of the `claude` binary to run |
+| `SESSIONS_START_GRACE_MS` | how long a start waits to confirm Claude came up (default 5000) |
+| `COLORTERM` | `truecolor` or `24bit` enables 24-bit colour; otherwise the 256-colour palette is used |
+| `SESSIONS_ID` | set by `sessions` inside each session for its hooks; don't set it yourself |
+
+## Phones and SSH apps
+
+- **Termius, JuiceSSH:** tested. Any SSH app with a normal terminal should work. The list switches to stacked tabs below 100 columns.
+- **Colours look wrong** (a teal or garish screen): your app doesn't understand 24-bit colour. `sessions` uses the 256-colour palette unless `COLORTERM` says `truecolor`; make sure your SSH app or server doesn't set it falsely.
+- **Ctrl+Q:** on a phone keyboard, use the app's Ctrl key and then `q`.
+- **Keeping sessions while you're away:** you don't need to keep the SSH connection open. Sessions run on the server.
+
+## Troubleshooting
+
+**A session stays `○ stopped` after a reboot.** Run `sessions restore` and read its report. Common causes: the folder was moved or deleted (the tab shows "folder no longer exists"), or `claude` wasn't found (run `sessions install` again, which prints the path it found). On systemd, check `systemctl --user status sessions-restore` and `journalctl --user -u sessions-restore`.
+
+**Status never changes from finished.** Look at `~/.local/state/sessions/hook.log`. Hooks run `sessions hook …` with the absolute path of the binary; if you moved the binary, run `sessions install` again.
+
+**`tmux is required`.** Install tmux 3.0 or later (see the README table).
+
+**The session doesn't show up in the Claude app.** Remote Control needs Claude Code signed in with a claude.ai account, and network access when the session starts. Attach and run `/remote-control` to see its state.
+
+**I want to look at the sessions with plain tmux.** `tmux -L sessions ls`, `tmux -L sessions attach -t <name>`.
+
+## Uninstall
+
+```sh
+sessions uninstall           # stop restore at boot, remove generated files; keep saved sessions
+sessions uninstall --purge   # also delete saved sessions, status and hand-off notes
+rm ~/.local/bin/sessions
+```
+
+Uninstall does not stop sessions that are running. Use `d` in the list first, or `tmux -L sessions kill-server`.

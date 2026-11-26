@@ -2,6 +2,13 @@
 name = "sessions"
 version = "0.2.1"
 edition = "2024"
+description = "Keyboard-first terminal manager for Claude Code sessions in tmux: reach them over SSH from a phone, keep them across reboots, sleep and wake them with hand-off notes"
+license = "MIT"
+repository = "https://github.com/humanIntellisense/agent-sessions"
+readme = "README.md"
+keywords = ["claude-code", "tmux", "tui", "ssh", "ai-agents"]
+categories = ["command-line-utilities", "development-tools"]
+authors = ["Emmanuel Orfanakis"]
 
 [dependencies]
 anyhow = "1.0.105"
