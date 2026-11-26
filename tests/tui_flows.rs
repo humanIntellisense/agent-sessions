@@ -1,0 +1,218 @@
+use ratatui::backend::TestBackend;
+use ratatui::crossterm::event::{KeyCode, KeyEvent, KeyModifiers};
+use ratatui::Terminal;
+use sessions::status::State;
+use sessions::tui::app::{Action, App, Mode};
+use sessions::tui::input::{complete_path, LineInput};
+use sessions::tui::newflow::{FlowResult, NewFlow};
+use sessions::tui::ui;
+use sessions::view::Row;
+use std::path::{Path, PathBuf};
+
+fn key(c: char) -> KeyEvent {
+    KeyEvent::new(KeyCode::Char(c), KeyModifiers::NONE)
+}
+fn code(c: KeyCode) -> KeyEvent {
+    KeyEvent::new(c, KeyModifiers::NONE)
+}
+fn typ(f: &mut NewFlow, s: &str, names: &[String]) {
+    for c in s.chars() {
+        assert_eq!(f.on_key(key(c), names), FlowResult::Continue);
+    }
+}
+fn clear(f: &mut NewFlow) {
+    for _ in 0..200 {
+        f.on_key(code(KeyCode::Backspace), &[]);
+    }
+}
+
+fn screen(app: &App, w: u16, h: u16) -> String {
+    let mut t = Terminal::new(TestBackend::new(w, h)).unwrap();
+    t.draw(|f| ui::draw(f, app, None)).unwrap();
+    let buf = t.backend().buffer().clone();
+    (0..h).map(|y| (0..w).map(|x| buf[(x, y)].symbol().to_string()).collect::<String>()).collect::<Vec<_>>().join("\n")
+}
+
+#[test]
+fn line_input_editing() {
+    let mut i = LineInput::new("ab");
+    i.handle_key(code(KeyCode::Left));
+    i.handle_key(key('X'));
+    assert_eq!(i.text, "aXb");
+    i.handle_key(code(KeyCode::Home));
+    i.handle_key(code(KeyCode::Delete));
+    assert_eq!(i.text, "Xb");
+    i.handle_key(code(KeyCode::End));
+    i.handle_key(code(KeyCode::Backspace));
+    assert_eq!(i.text, "X");
+    i.handle_key(key('é'));
+    i.handle_key(code(KeyCode::Backspace));
+    assert_eq!(i.text, "X");
+    assert!(!i.handle_key(code(KeyCode::F(5))));
+}
+
+#[test]
+fn complete_path_unique_and_common_prefix() {
+    let d = tempfile::tempdir().unwrap();
+    let root = d.path().canonicalize().unwrap();
+    for n in ["alpha", "alpine", "beta", ".hidden"] {
+        std::fs::create_dir(root.join(n)).unwrap();
+    }
+    std::fs::write(root.join("bfile"), "").unwrap();
+    let r = root.display().to_string();
+    assert_eq!(complete_path(&format!("{r}/b"), Path::new("/")), Some(format!("{r}/beta/")));
+    assert_eq!(complete_path(&format!("{r}/al"), Path::new("/")), Some(format!("{r}/alp")));
+    assert_eq!(complete_path(&format!("{r}/alp"), Path::new("/")), None);
+    assert_eq!(complete_path(&format!("{r}/zz"), Path::new("/")), None);
+    assert_eq!(complete_path(&format!("{r}/.h"), Path::new("/")), Some(format!("{r}/.hidden/")));
+    // ~ expands to home
+    assert_eq!(complete_path("~/be", &root), Some(format!("{r}/beta/")));
+}
+
+#[test]
+fn new_flow_recent_then_name_then_prompt() {
+    let d = tempfile::tempdir().unwrap();
+    let a = d.path().join("infra");
+    let b = d.path().join("My Blog");
+    std::fs::create_dir_all(&a).unwrap();
+    std::fs::create_dir_all(&b).unwrap();
+    let mut f = NewFlow::start(&[a.clone(), b.clone()], Path::new("/"));
+    assert_eq!(f.on_key(code(KeyCode::Down), &[]), FlowResult::Continue);
+    assert_eq!(f.on_key(code(KeyCode::Enter), &[]), FlowResult::Continue);
+    match &f {
+        NewFlow::Name { dir, input, .. } => {
+            assert_eq!(dir, &b);
+            assert_eq!(input.text, "My-Blog");
+        }
+        other => panic!("{other:?}"),
+    }
+    f.on_key(code(KeyCode::Enter), &[]);
+    assert!(matches!(f, NewFlow::Prompt { .. }));
+    typ(&mut f, "do x", &[]);
+    assert_eq!(
+        f.on_key(code(KeyCode::Enter), &[]),
+        FlowResult::Create { dir: b.clone(), name: "My-Blog".into(), prompt: Some("do x".into()) }
+    );
+}
+
+#[test]
+fn new_flow_digit_picks_recent_and_empty_prompt_is_none() {
+    let d = tempfile::tempdir().unwrap();
+    let a = d.path().join("infra");
+    std::fs::create_dir_all(&a).unwrap();
+    let mut f = NewFlow::start(&[a.clone()], Path::new("/"));
+    f.on_key(key('1'), &[]);
+    assert!(matches!(f, NewFlow::Name { .. }));
+    f.on_key(code(KeyCode::Enter), &[]);
+    assert_eq!(
+        f.on_key(code(KeyCode::Enter), &[]),
+        FlowResult::Create { dir: a, name: "infra".into(), prompt: None }
+    );
+}
+
+#[test]
+fn new_flow_typed_path_wins() {
+    let d = tempfile::tempdir().unwrap();
+    let a = d.path().join("a");
+    let typed = d.path().join("typed");
+    std::fs::create_dir_all(&a).unwrap();
+    std::fs::create_dir_all(&typed).unwrap();
+    let mut f = NewFlow::start(&[a], Path::new("/"));
+    typ(&mut f, &typed.display().to_string(), &[]);
+    f.on_key(code(KeyCode::Enter), &[]);
+    match &f {
+        NewFlow::Name { dir, .. } => assert_eq!(dir, &typed),
+        other => panic!("{other:?}"),
+    }
+}
+
+#[test]
+fn new_flow_no_recent_prefills_cwd_and_rejects_missing() {
+    let d = tempfile::tempdir().unwrap();
+    let mut f = NewFlow::start(&[], d.path());
+    match &f {
+        NewFlow::Folder { input, .. } => assert_eq!(input.text, d.path().display().to_string()),
+        other => panic!("{other:?}"),
+    }
+    clear(&mut f);
+    typ(&mut f, "/definitely/not/here", &[]);
+    f.on_key(code(KeyCode::Enter), &[]);
+    match &f {
+        NewFlow::Folder { error, .. } => assert!(error.as_deref().unwrap().contains("not a folder")),
+        other => panic!("{other:?}"),
+    }
+}
+
+#[test]
+fn new_flow_esc_goes_back_then_cancels() {
+    let d = tempfile::tempdir().unwrap();
+    let mut f = NewFlow::start(&[d.path().to_path_buf()], Path::new("/"));
+    f.on_key(code(KeyCode::Enter), &[]);
+    f.on_key(code(KeyCode::Enter), &[]);
+    assert!(matches!(f, NewFlow::Prompt { .. }));
+    assert_eq!(f.on_key(code(KeyCode::Esc), &[]), FlowResult::Continue);
+    assert!(matches!(f, NewFlow::Name { .. }));
+    assert_eq!(f.on_key(code(KeyCode::Esc), &[]), FlowResult::Continue);
+    assert!(matches!(f, NewFlow::Folder { .. }));
+    assert_eq!(f.on_key(code(KeyCode::Esc), &[]), FlowResult::Cancel);
+}
+
+#[test]
+fn new_flow_rejects_duplicate_name() {
+    let d = tempfile::tempdir().unwrap();
+    let dir = d.path().join("api");
+    std::fs::create_dir_all(&dir).unwrap();
+    let names = vec!["api".to_string()];
+    let mut f = NewFlow::start(&[dir], Path::new("/"));
+    f.on_key(code(KeyCode::Enter), &names);
+    match &f {
+        NewFlow::Name { input, .. } => assert_eq!(input.text, "api-2"),
+        other => panic!("{other:?}"),
+    }
+    clear(&mut f);
+    typ(&mut f, "api", &names);
+    f.on_key(code(KeyCode::Enter), &names);
+    match &f {
+        NewFlow::Name { error, .. } => assert!(error.as_deref().unwrap().contains("already exists")),
+        other => panic!("{other:?}"),
+    }
+}
+
+#[test]
+fn app_new_flow_creates_then_offers_attach() {
+    let d = tempfile::tempdir().unwrap();
+    let mut app = App::new(vec![d.path().to_path_buf()], PathBuf::from("/"));
+    app.on_key(key('n'));
+    assert!(matches!(app.mode, Mode::New(_)));
+    assert!(screen(&app, 45, 12).contains("folder"));
+    app.on_key(code(KeyCode::Enter));
+    app.on_key(code(KeyCode::Enter));
+    let a = app.on_key(code(KeyCode::Enter));
+    let name = d.path().file_name().unwrap().to_string_lossy().to_string();
+    assert!(matches!(&a, Action::Create { attach: false, prompt: None, .. }), "{a:?}");
+    assert!(screen(&app, 45, 12).contains("started"));
+    assert_eq!(app.on_key(code(KeyCode::Enter)), Action::Attach(name));
+    assert!(matches!(app.mode, Mode::List));
+}
+
+#[test]
+fn rename_flow_emits_action() {
+    let mut app = App::new(vec![], PathBuf::from("/"));
+    let row = |n: &str| Row {
+        name: n.into(),
+        dir_short: "~".into(),
+        state: State::Done,
+        message: None,
+        age: "now".into(),
+        tags: vec![],
+        restore_error: None,
+    };
+    app.set_rows(vec![row("a"), row("b")]);
+    app.on_key(key('r'));
+    app.on_key(code(KeyCode::Backspace));
+    app.on_key(key('b'));
+    assert_eq!(app.on_key(code(KeyCode::Enter)), Action::None);
+    assert!(screen(&app, 60, 8).contains("already exists"));
+    app.on_key(key('2'));
+    assert_eq!(app.on_key(code(KeyCode::Enter)), Action::Rename { old: "a".into(), new: "b2".into() });
+}

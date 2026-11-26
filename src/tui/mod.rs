@@ -114,7 +114,10 @@ fn perform(term: &mut DefaultTerminal, ctx: &Ctx, app: &mut App, action: Action,
             match ops::create(ctx, &name, &dir, prompt.as_deref()) {
                 Ok(_) if then_attach => report(app, attach(term, ctx, &name)),
                 Ok(_) => app.flash = Some(format!("{name} started")),
-                Err(e) => app.flash = Some(format!("{name}: {e:#}")),
+                Err(e) => {
+                    app.mode = app::Mode::List;
+                    app.flash = Some(format!("{name}: {e:#}"));
+                }
             }
         }
         Action::Delete(name) => match ops::delete(ctx, &name) {

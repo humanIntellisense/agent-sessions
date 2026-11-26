@@ -153,25 +153,18 @@ impl App {
                     self.mode = Mode::New(flow);
                     Action::None
                 }
+                FlowResult::Create { dir, name, prompt } => {
+                    self.mode = Mode::New(flow);
+                    Action::Create { name, dir, prompt, attach: false }
+                }
+                FlowResult::Attach(name) => Action::Attach(name),
             },
         }
     }
 
     fn check_rename(&self, old: &str, new: &str) -> Result<(), String> {
-        let mut store = crate::store::Store::default();
-        for n in self.names().into_iter().filter(|n| n != old) {
-            store.sessions.push(crate::store::SessionRecord {
-                id: n.clone(),
-                name: n,
-                dir: PathBuf::new(),
-                claude_session_id: String::new(),
-                created_at: chrono::Utc::now(),
-                last_restore_error: None,
-                sleep: None,
-                pending_rename: None,
-            });
-        }
-        crate::store::validate_name(new, &store, None)
+        let others: Vec<String> = self.names().into_iter().filter(|n| n != old).collect();
+        crate::store::validate_name(new, &super::newflow::names_store(&others), None)
     }
 
     fn on_list_key(&mut self, key: KeyEvent) -> Action {
