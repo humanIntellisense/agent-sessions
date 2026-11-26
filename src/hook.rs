@@ -106,7 +106,9 @@ pub fn handle(
             }
         }
         HookEvent::Stop => {}
-        HookEvent::SessionEnd => status.state = State::Stopped,
+        // Running vs stopped comes from tmux. SessionEnd also fires when the machine shuts down,
+        // and must not erase "working" (the interrupted marker needs it) or race a restarted session.
+        HookEvent::SessionEnd => return Ok(()),
     }
     write_status(paths, id, &status)
 }

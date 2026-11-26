@@ -276,12 +276,25 @@ pub fn rename(ctx: &Ctx, old: &str, new: &str) -> Result<()> {
 /// Current list rows plus the store they came from.
 pub fn load_rows(ctx: &Ctx) -> Result<(Vec<crate::view::Row>, Store)> {
     let store = Store::load(&ctx.paths)?;
-    let statuses = store
-        .sessions
-        .iter()
-        .filter_map(|r| read_status(&ctx.paths, &r.id).map(|s| (r.id.clone(), s)))
-        .collect();
+    let alive = running(ctx);
+    let mut statuses = std::collections::HashMap::new();
+    for r in &store.sessions {
+        match read_status(&ctx.paths, &r.id) {
+            Some(s) => {
+                statuses.insert(r.id.clone(), s);
+            }
+            // Started but no hook has run yet: Claude may be showing a screen that needs the user.
+            None if alive.contains(&r.name) => {
+                let pane = ctx.tmux.capture_pane(&r.name).unwrap_or_default();
+                if let Some(msg) = crate::view::pane_blocker(&pane) {
+                    let st = Status { message: Some(msg), ..Status::new(State::Waiting) };
+                    statuses.insert(r.id.clone(), st);
+                }
+            }
+            None => {}
+        }
+    }
     let home = std::env::var_os("HOME").map(PathBuf::from).unwrap_or_default();
-    let rows = crate::view::build_rows(&store, &statuses, &running(ctx), Utc::now(), &home);
+    let rows = crate::view::build_rows(&store, &statuses, &alive, Utc::now(), &home);
     Ok((rows, store))
 }

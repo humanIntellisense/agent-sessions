@@ -12,6 +12,7 @@ pub fn tmux_conf_contents() -> String {
 set -g mouse off
 set -g history-limit 50000
 set -g escape-time 10
+set -g focus-events on
 set -g default-terminal "tmux-256color"
 set -g status on
 set -g status-position bottom

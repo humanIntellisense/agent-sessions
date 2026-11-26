@@ -8,6 +8,7 @@ fn tmux_conf_has_ctrl_q_and_status() {
         "set -g mouse off",
         "set -g history-limit 50000",
         "set -g escape-time 10",
+        "set -g focus-events on",
         r##"set -g status-left "#S ""##,
         r#"set -g status-right "^Q back to sessions""#,
         "bind -n C-q detach-client",

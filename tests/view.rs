@@ -152,3 +152,11 @@ fn status_roundtrip_and_corrupt_is_none() {
     std::fs::write(p.status_file("x"), "{broken").unwrap();
     assert!(read_status(&p, "x").is_none());
 }
+
+#[test]
+fn trust_prompt_detection() {
+    use sessions::view::pane_blocker;
+    let pane = " Quick safety check: Is this a project you created or one you trust? (Like your\n own code...)\n ❯ No, exit\n   Yes, I trust this folder\n";
+    assert_eq!(pane_blocker(pane).as_deref(), Some("Claude asks whether you trust this folder — attach to answer"));
+    assert_eq!(pane_blocker("❯ hello\n● hi"), None);
+}

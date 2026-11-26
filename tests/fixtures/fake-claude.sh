@@ -13,6 +13,11 @@ while [ $# -gt 0 ]; do
   esac
 done
 case "$id" in missing*) exit 1 ;; esac
+if [ -n "$FAKE_TRUST" ]; then
+  echo " Quick safety check: Is this a project you created or one you trust?"
+  echo "   Yes, I trust this folder"
+  read -r _
+fi
 hook() { printf '%s' "$2" | "$SESSIONS_BIN" hook "$1" >/dev/null 2>&1; }
 hook SessionStart "{\"session_id\":\"$id\",\"source\":\"startup\"}"
 echo "fake claude ready"

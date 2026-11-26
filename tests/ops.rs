@@ -191,3 +191,14 @@ fn rename_idle_types_rename_busy_sets_pending() {
 
     assert!(ops::rename(&ctx, "a2", "b2").is_err());
 }
+
+#[test]
+fn trust_prompt_shows_as_waiting() {
+    let t = TestEnv::new();
+    let mut ctx = t.ctx();
+    ctx.extra_env.push(("FAKE_TRUST".into(), "1".into()));
+    ops::create(&ctx, "new-folder", &t.mkdir("nf"), None).unwrap();
+    let (rows, _) = ops::load_rows(&ctx).unwrap();
+    assert_eq!(rows[0].state, State::Waiting);
+    assert!(rows[0].message.as_deref().unwrap().contains("trust this folder"));
+}

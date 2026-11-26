@@ -101,14 +101,24 @@ fn notification_idle_is_ignored() {
 }
 
 #[test]
-fn stop_sets_done_and_session_end_sets_stopped() {
+fn stop_sets_done() {
     let t = TestEnv::new();
     seed(&t);
     fire(&t, HookEvent::UserPromptSubmit, "{}");
     fire(&t, HookEvent::Stop, "{}");
     assert_eq!(state(&t).state, State::Done);
-    fire(&t, HookEvent::SessionEnd, "{}");
-    assert_eq!(state(&t).state, State::Stopped);
+}
+
+/// At shutdown the dying Claude fires SessionEnd. It must not erase "working" (needed for the
+/// interrupted marker) nor overwrite the status of an already-restarted session.
+#[test]
+fn session_end_keeps_last_state() {
+    let t = TestEnv::new();
+    seed(&t);
+    fire(&t, HookEvent::UserPromptSubmit, "{}");
+    let before = state(&t);
+    fire(&t, HookEvent::SessionEnd, r#"{"reason":"other"}"#);
+    assert_eq!(state(&t), before);
 }
 
 #[test]

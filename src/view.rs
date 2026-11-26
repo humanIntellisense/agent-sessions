@@ -108,3 +108,9 @@ pub fn glyph(state: State) -> &'static str {
         State::Asleep => "z",
     }
 }
+
+/// Screens Claude shows before hooks run (so no status file exists yet) that need the user.
+pub fn pane_blocker(pane: &str) -> Option<String> {
+    (pane.contains("trust this folder") || pane.contains("one you trust"))
+        .then(|| "Claude asks whether you trust this folder — attach to answer".to_string())
+}
