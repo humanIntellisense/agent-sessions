@@ -8,6 +8,9 @@ All notable changes are listed here. The format follows [Keep a Changelog](https
 - One-line installer (`install.sh`) with checksum verification; release archives ship with `.sha256` files.
 - Manual (`docs/MANUAL.md`), screenshots, contributing guide, CI on Linux and macOS.
 
+### Fixed
+- Session names can no longer contain dots. tmux before 3.5 (Ubuntu 24.04, Debian 12 and others) silently renamed `a.b` to `a_b`, so such a session failed to start. New-session suggests `example-com` for a folder named `example.com`.
+
 ## [0.2.1] - 2026-11-26
 
 ### Fixed

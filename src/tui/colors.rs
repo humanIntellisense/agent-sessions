@@ -3,11 +3,7 @@
 //! TERM=linux, paints the whole screen teal with black text), so unless the terminal says it
 //! supports them the frame is converted to the nearest colours of the 256-colour palette. There
 //! is no 16-colour mode: crossterm writes even the basic colours as 256-colour codes.
-use super::ui::theme;
 use ratatui::buffer::Buffer;
-
-/// #3a3a3a: visibly lighter than the background (#1c1c1c), dark enough for every text colour.
-const SEL_256: u8 = 237;
 use ratatui::style::Color;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -42,9 +38,6 @@ pub fn adapt(buf: &mut Buffer, depth: Depth) {
 
 pub fn convert(c: Color, depth: Depth) -> Color {
     match (c, depth) {
-        // the background and the selected row's colour both round to 234: give the selection
-        // a lighter grey so the row still stands out
-        (theme::SEL, Depth::Ansi256) => Color::Indexed(SEL_256),
         (Color::Rgb(r, g, b), Depth::Ansi256) => Color::Indexed(to_256(r, g, b)),
         _ => c,
     }
@@ -75,6 +68,7 @@ pub fn to_256(r: u8, g: u8, b: u8) -> u8 {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::tui::ui::theme;
 
     #[test]
     fn detects_depth() {
@@ -98,7 +92,7 @@ mod tests {
     fn selected_row_stays_distinct_from_background() {
         let (bg, sel) = (convert(theme::BG, Depth::Ansi256), convert(theme::SEL, Depth::Ansi256));
         assert_ne!(bg, sel);
-        assert_eq!(sel, Color::Indexed(SEL_256));
+        assert_eq!(sel, Color::Indexed(17));
     }
 
     #[test]

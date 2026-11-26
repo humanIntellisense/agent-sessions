@@ -71,10 +71,11 @@ fn concurrent_updates_lose_nothing() {
 #[test]
 fn validate_name_rules() {
     let mut s = Store::default();
-    for ok in ["server-admin", "a.b_c-1"] {
+    for ok in ["server-admin", "a_b-c1"] {
         assert!(validate_name(ok, &s, None).is_ok(), "{ok}");
     }
-    for bad in ["", "has space", "x/y", "ä", "a:b"] {
+    // no dots: tmux before 3.5 silently renames "a.b" to "a_b"
+    for bad in ["", "has space", "x/y", "ä", "a:b", "example.com"] {
         assert!(validate_name(bad, &s, None).is_err(), "{bad}");
     }
     let r = rec("taken");
@@ -91,6 +92,7 @@ fn suggest_name_sanitises_and_uniquifies() {
     s.sessions.push(rec("My-Project"));
     assert_eq!(suggest_name(Path::new("/home/u/My Project"), &s), "My-Project-2");
     assert_eq!(suggest_name(Path::new("/"), &s), "session");
+    assert_eq!(suggest_name(Path::new("/srv/example.com"), &s), "example-com");
 }
 
 #[test]

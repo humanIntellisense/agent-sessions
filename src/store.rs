@@ -96,8 +96,9 @@ impl Store {
     }
 }
 
+/// No dots: tmux before 3.5 silently turns "a.b" into "a_b", and the session could not be found.
 fn valid_char(c: char) -> bool {
-    c.is_ascii_alphanumeric() || matches!(c, '.' | '_' | '-')
+    c.is_ascii_alphanumeric() || matches!(c, '_' | '-')
 }
 
 /// Names must be unique and match `[A-Za-z0-9._-]+`. `except_id` allows a record to keep its own name.
@@ -106,7 +107,7 @@ pub fn validate_name(name: &str, store: &Store, except_id: Option<&str>) -> Resu
         return Err("name cannot be empty".into());
     }
     if !name.chars().all(valid_char) {
-        return Err("use only letters, digits, . _ -".into());
+        return Err("use only letters, digits, _ and -".into());
     }
     if store
         .sessions

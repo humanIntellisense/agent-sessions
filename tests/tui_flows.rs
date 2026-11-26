@@ -180,15 +180,17 @@ fn new_flow_rejects_duplicate_name() {
 
 #[test]
 fn app_new_flow_creates_then_offers_attach() {
-    let d = tempfile::tempdir().unwrap();
-    let mut app = App::new(vec![d.path().to_path_buf()], PathBuf::from("/"));
+    let t = tempfile::tempdir().unwrap();
+    let d = t.path().join("proj");
+    std::fs::create_dir(&d).unwrap();
+    let mut app = App::new(vec![d.clone()], PathBuf::from("/"));
     app.on_key(key('n'));
     assert!(matches!(app.mode, Mode::New(_)));
     assert!(screen(&app, 45, 12).contains("folder"));
     app.on_key(code(KeyCode::Enter));
     app.on_key(code(KeyCode::Enter));
     let a = app.on_key(code(KeyCode::Enter));
-    let name = d.path().file_name().unwrap().to_string_lossy().to_string();
+    let name = "proj".to_string();
     assert!(matches!(&a, Action::Create { attach: false, prompt: None, .. }), "{a:?}");
     assert!(screen(&app, 45, 12).contains("started"));
     assert_eq!(app.on_key(code(KeyCode::Enter)), Action::Attach(name));

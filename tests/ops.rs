@@ -216,12 +216,13 @@ fn failed_tmux_rename_leaves_store_unchanged() {
 }
 
 #[test]
-fn dotted_name_delete_stops_claude() {
+fn dotted_name_is_rejected_before_anything_starts() {
+    // tmux before 3.5 renames "example.com" to "example_com", so such a session could never be found
     let t = TestEnv::new();
     let ctx = t.ctx();
-    ops::create(&ctx, "example.com", &t.mkdir("example.com"), None).unwrap();
-    ops::delete(&ctx, "example.com").unwrap();
-    assert!(!ops::running(&ctx).contains("example.com"));
+    let err = ops::create(&ctx, "example.com", &t.mkdir("example.com"), None).unwrap_err();
+    assert!(format!("{err:#}").contains("letters, digits"), "{err:#}");
+    assert!(ops::running(&ctx).is_empty());
     assert!(Store::load(&t.paths).unwrap().sessions.is_empty());
 }
 

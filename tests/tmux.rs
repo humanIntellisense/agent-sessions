@@ -77,15 +77,15 @@ fn new_kill_rename_has_session() {
 }
 
 #[test]
-fn dotted_names_work_everywhere() {
+fn similar_names_are_targeted_exactly() {
     let t = TestEnv::new();
     let sh = vec!["cat".to_string()];
-    t.tmux.new_session("my.app", t.root.path(), &[], &sh).unwrap();
+    t.tmux.new_session("my-app", t.root.path(), &[], &sh).unwrap();
     t.tmux.new_session("my", t.root.path(), &[], &sh).unwrap();
-    assert!(t.tmux.has_session("my.app"));
-    t.tmux.send_literal("my.app", "x").unwrap();
-    t.tmux.rename_session("my.app", "next.js-app").unwrap();
-    t.tmux.kill_session("next.js-app").unwrap();
+    assert!(t.tmux.has_session("my-app"));
+    t.tmux.send_literal("my-app", "x").unwrap();
+    t.tmux.rename_session("my-app", "next_js-app").unwrap();
+    t.tmux.kill_session("next_js-app").unwrap();
     assert_eq!(t.tmux.list_sessions().unwrap().into_iter().collect::<Vec<_>>(), ["my"]);
 }
 

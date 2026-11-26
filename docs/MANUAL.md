@@ -76,7 +76,7 @@ When space runs out, the second line keeps the status first, then the folder's o
 Press `n` in the list:
 
 1. **Folder.** `↑`/`↓` or `1`–`9` pick one of your recent folders. Or type a path: `~` works, and Tab completes folder names. The folder must exist.
-2. **Name.** Suggested from the folder name. Letters, digits, `.`, `_` and `-`; it must be unique.
+2. **Name.** Suggested from the folder name. Letters, digits, `_` and `-`; it must be unique. (No dots: tmux before 3.5 silently renames `a.b` to `a_b`.)
 3. **First task** (optional). Sent to Claude as the first message. Leave it empty to start Claude idle.
 
 ![New session](images/new-session.png)

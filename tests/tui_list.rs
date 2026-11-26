@@ -130,8 +130,8 @@ fn set_rows_keeps_selection_by_name() {
     assert_eq!(a.on_key(code(KeyCode::Enter)), Action::Attach("backup".into()));
 }
 
-const BG: Color = Color::Rgb(0x1e, 0x1e, 0x2e);
-const SEL: Color = Color::Rgb(0x18, 0x18, 0x25);
+const BG: Color = ui::theme::BG;
+const SEL: Color = ui::theme::SEL;
 const ORANGE: Color = Color::Rgb(0xfa, 0xb3, 0x87);
 
 fn buffer(a: &App, w: u16, h: u16, preview: Option<&str>) -> ratatui::buffer::Buffer {
@@ -202,7 +202,7 @@ fn short_phone_screen_still_works() {
 }
 
 #[test]
-fn selected_tab_has_darker_background() {
+fn selected_tab_has_highlight_background() {
     let a = app();
     let b = buffer(&a, 45, 30, None);
     let lines = render(&a, 45, 30, None);
