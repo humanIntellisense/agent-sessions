@@ -3,7 +3,7 @@
 mod file;
 pub mod schema;
 
-pub use file::{default_file, ensure_file};
+pub use file::{default_file, ensure_file, reset_value, set_value, to_toml, value_for};
 pub use schema::{find, Applies, DefaultValue, Setting, SettingKind, SETTINGS};
 
 use anyhow::Result;

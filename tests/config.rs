@@ -115,3 +115,119 @@ fn default_file_comments_every_setting() {
         assert!(lines[i - 1].starts_with('#'), "{} has no comment above it", s.key);
     }
 }
+
+// ---- saving (Task 2) ----
+use sessions::config::{reset_value, set_value, value_for, Value};
+
+fn read(p: &Path) -> String {
+    std::fs::read_to_string(p).unwrap()
+}
+
+#[test]
+fn save_keeps_comments_and_unknown_keys() {
+    let d = tempfile::tempdir().unwrap();
+    let p = write(d.path(), "# mine\n[ui]\n# tabs\nphone_tabs = 5 # trailing\nfoo = 1\n");
+    set_value(&p, "ui.phone_tabs", &Value::Int(3)).unwrap();
+    let t = read(&p);
+    for s in ["# mine", "# tabs", "# trailing", "foo = 1", "phone_tabs = 3"] {
+        assert!(t.contains(s), "{s} missing in:\n{t}");
+    }
+}
+
+#[test]
+fn save_sees_concurrent_hand_edit() {
+    let d = tempfile::tempdir().unwrap();
+    let p = write(d.path(), &default_file());
+    let _loaded = load(&p).unwrap();
+    let hand = read(&p).replace("wide_columns = 100", "wide_columns = 120");
+    std::fs::write(&p, hand).unwrap();
+    set_value(&p, "ui.phone_tabs", &Value::Int(3)).unwrap();
+    let c = load(&p).unwrap().config;
+    assert_eq!(c.ui.wide_columns, 120);
+    assert_eq!(c.ui.phone_tabs, 3);
+}
+
+#[test]
+fn save_missing_key_and_section() {
+    let d = tempfile::tempdir().unwrap();
+    let p = write(d.path(), "[ui]\nphone_tabs = 4\n");
+    set_value(&p, "sleep.keep_handoffs", &Value::Int(2)).unwrap();
+    let t = read(&p);
+    let lines: Vec<&str> = t.lines().collect();
+    let i = lines.iter().position(|l| l.starts_with("keep_handoffs = 2")).expect(&t);
+    assert!(lines[i - 1].starts_with('#'), "{t}");
+    assert!(t.contains("[sleep]"));
+    let c = load(&p).unwrap();
+    assert!(c.warnings.is_empty(), "{:?}", c.warnings);
+    assert_eq!(c.config.sleep.keep_handoffs, 2);
+    assert_eq!(c.config.ui.phone_tabs, 4);
+}
+
+#[test]
+fn save_missing_key_in_existing_section() {
+    let d = tempfile::tempdir().unwrap();
+    let p = write(d.path(), "[ui]\nphone_tabs = 4\n\n[tmux]\nmouse = true\n");
+    set_value(&p, "ui.spinner", &Value::Bool(false)).unwrap();
+    let c = load(&p).unwrap().config;
+    assert!(!c.ui.spinner);
+    assert!(c.tmux.mouse);
+}
+
+#[test]
+fn save_creates_missing_file() {
+    let d = tempfile::tempdir().unwrap();
+    let p = d.path().join("sessions.conf");
+    set_value(&p, "ui.phone_tabs", &Value::Int(2)).unwrap();
+    let t = read(&p);
+    assert!(t.contains("phone_tabs = 2"));
+    assert!(t.contains("wide_columns = 100"), "full file first");
+}
+
+#[test]
+fn save_rejects_invalid() {
+    let d = tempfile::tempdir().unwrap();
+    let p = write(d.path(), "[ui]\nphone_tabs = 4\n");
+    assert!(set_value(&p, "ui.phone_tabs", &Value::Text("x".into())).is_err());
+    assert!(set_value(&p, "ui.phone_tabs", &Value::Int(0)).is_err());
+    assert!(set_value(&p, "ui.nope", &Value::Int(1)).is_err());
+    assert_eq!(read(&p), "[ui]\nphone_tabs = 4\n");
+}
+
+#[test]
+fn save_multiline_prompt_round_trips() {
+    let d = tempfile::tempdir().unwrap();
+    let p = write(d.path(), &default_file());
+    let text = "line one\nline \"two\" with 'quotes'\n{path}";
+    set_value(&p, "sleep.handoff_prompt", &Value::Text(text.into())).unwrap();
+    assert_eq!(load(&p).unwrap().config.sleep.handoff_prompt, text);
+}
+
+#[test]
+fn reset_restores_default() {
+    let d = tempfile::tempdir().unwrap();
+    let p = write(d.path(), "[ui]\n# keep me\nphone_tabs = 2\n");
+    reset_value(&p, "ui.phone_tabs").unwrap();
+    let t = read(&p);
+    assert!(t.contains("# keep me"));
+    assert_eq!(load(&p).unwrap().config.ui.phone_tabs, 5);
+}
+
+#[test]
+fn value_for_kinds() {
+    let s = |k| sessions::config::find(k).unwrap();
+    assert_eq!(value_for(s("ui.spinner"), "false"), Ok(Value::Bool(false)));
+    assert!(value_for(s("ui.spinner"), "maybe").is_err());
+    assert_eq!(value_for(s("ui.phone_tabs"), " 7 "), Ok(Value::Int(7)));
+    assert!(value_for(s("ui.phone_tabs"), "0").is_err());
+    assert!(value_for(s("ui.phone_tabs"), "x").is_err());
+    assert_eq!(value_for(s("theme.text"), "#AbCdEf"), Ok(Value::Text("#AbCdEf".into())));
+    assert!(value_for(s("theme.text"), "red").is_err());
+    assert_eq!(value_for(s("ui.colors"), "256"), Ok(Value::Text("256".into())));
+    assert!(value_for(s("ui.colors"), "16").is_err());
+    assert_eq!(
+        value_for(s("shell.idle_names"), "a, b ,c"),
+        Ok(Value::List(vec!["a".into(), "b".into(), "c".into()]))
+    );
+    assert_eq!(value_for(s("claude.extra_args"), ""), Ok(Value::List(vec![])));
+    assert_eq!(value_for(s("claude.program"), ""), Ok(Value::Text("".into())));
+}
