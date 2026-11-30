@@ -179,3 +179,22 @@ fn apply_tmux_settings_without_server_is_ok() {
     sessions::install::apply_tmux_settings(&ctx).unwrap();
     assert!(std::fs::read_to_string(ctx.paths.tmux_conf()).unwrap().contains("bind -n C-q detach-client"));
 }
+
+#[test]
+fn detach_key_changed_while_list_closed_reaches_server() {
+    // the conf on disk already has the new key (ensure_generated ran first); the old binding
+    // must still be found on the server and removed
+    let t = TestEnv::new();
+    let mut ctx = t.ctx();
+    sessions::install::ensure_generated(&ctx.paths, &ctx.sessions_bin, &ctx.config).unwrap();
+    let d = t.mkdir("a");
+    t.tmux.new_session("a", &d, &t.env, &["/bin/sh".to_string()]).unwrap();
+    ctx.config.tmux.detach_key = "ctrl+t".into();
+    sessions::install::ensure_generated(&ctx.paths, &ctx.sessions_bin, &ctx.config).unwrap();
+    sessions::install::apply_tmux_settings(&ctx).unwrap();
+    let o = std::process::Command::new("tmux").args(["-L", &t.tmux.socket, "list-keys", "-T", "root"]).output().unwrap();
+    let k = String::from_utf8_lossy(&o.stdout);
+    let detach: Vec<&str> = k.lines().filter(|l| l.trim_end().ends_with(" detach-client")).collect();
+    assert_eq!(detach.len(), 1, "{detach:?}");
+    assert!(detach[0].contains("C-t"), "{detach:?}");
+}

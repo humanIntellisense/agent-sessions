@@ -160,6 +160,19 @@ impl Tmux {
         self.run_ok(&["source-file", &conf]).map(|_| ())
     }
 
+    /// Keys bound to `detach-client` in the root table of the running server.
+    pub fn root_detach_keys(&self) -> Result<Vec<String>> {
+        let out = self.run_ok(&["list-keys", "-T", "root"])?;
+        Ok(out
+            .lines()
+            .filter_map(|l| {
+                let mut w = l.split_whitespace().skip_while(|t| *t != "root").skip(1);
+                let key = w.next()?;
+                (w.next() == Some("detach-client")).then(|| key.to_string())
+            })
+            .collect())
+    }
+
     /// Remove a key binding from the root table (no prefix needed).
     pub fn unbind_root(&self, key: &str) -> Result<()> {
         self.run_ok(&["unbind-key", "-n", key]).map(|_| ())

@@ -205,3 +205,22 @@ fn bad_detach_key_is_rejected_on_load() {
     assert_eq!(l.config.tmux.detach_key, "ctrl+q");
     assert_eq!(l.warnings.len(), 1, "{:?}", l.warnings);
 }
+
+#[test]
+fn detach_key_must_be_a_usable_letter() {
+    for bad in ["ctrl+\\", "ctrl+;", "ctrl+\"", "ctrl+#", "ctrl+m", "ctrl+i", "ctrl+h", "ctrl+b", "ctrl+1"] {
+        assert!(check_detach_key(bad).is_err(), "{bad} accepted");
+    }
+    assert_eq!(check_detach_key("ctrl+t"), Ok("C-t".into()));
+    assert_eq!(check_detach_key("Ctrl+Q"), Ok("C-q".into()));
+}
+
+#[test]
+fn unreadable_file_is_defaults_with_warning() {
+    let d = tempfile::tempdir().unwrap();
+    let p = d.path().join("sessions.conf");
+    std::fs::write(&p, b"[ui]\nphone_tabs = 3\n# caf\xe9\n").unwrap();
+    let l = sessions::config::load(&p).unwrap();
+    assert_eq!(l.config, sessions::config::Config::default());
+    assert_eq!(l.warnings.len(), 1, "{:?}", l.warnings);
+}

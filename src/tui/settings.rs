@@ -199,6 +199,10 @@ impl SettingsView {
                         self.error = None;
                         Continue
                     }
+                    KeyCode::Enter if config.value(s.key).is_some_and(|v| value_text(&v) == input.text) => {
+                        self.error = None;
+                        Continue
+                    }
                     KeyCode::Enter => match config::value_for(s, &input.text) {
                         Ok(v) => {
                             self.error = None;

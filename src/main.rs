@@ -109,6 +109,16 @@ fn main() {
     }
 }
 
+/// Give running sessions the current tmux settings (detach key, scrollback…), if tmux is there.
+fn apply_tmux_quietly() {
+    if tmux::is_installed()
+        && let Ok(ctx) = Ctx::from_env()
+        && let Err(e) = install::apply_tmux_settings(&ctx)
+    {
+        eprintln!("tmux settings: {e:#}");
+    }
+}
+
 /// `sessions config …`: works without tmux.
 fn config_cmd(action: &ConfigCmd) -> Result<i32> {
     use sessions::config;
@@ -152,11 +162,13 @@ fn config_cmd(action: &ConfigCmd) -> Result<i32> {
             std::fs::create_dir_all(&paths.config_dir)?;
             sessions::fsutil::write_atomic(&file, config::default_file().as_bytes())?;
             println!("{}: every setting is back to its default", file.display());
+            apply_tmux_quietly();
             Ok(0)
         }
         ConfigCmd::Edit => {
             config::ensure_file(&file)?;
             config::open_in_editor(&file)?;
+            apply_tmux_quietly();
             check(&file)
         }
     }

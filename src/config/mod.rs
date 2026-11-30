@@ -342,6 +342,9 @@ fn current_values(c: &Config) -> HashMap<&'static str, Value> {
 pub struct Loaded {
     pub config: Config,
     pub warnings: Vec<String>,
+    /// The whole file could not be read (bad TOML, not UTF-8, no permission): `config` is all
+    /// defaults. A running list keeps its current settings instead.
+    pub unreadable: bool,
 }
 
 /// Check one value from the file against its setting.
@@ -413,9 +416,12 @@ pub fn load(path: &Path) -> Result<Loaded> {
     let raw = match std::fs::read_to_string(path) {
         Ok(r) => r,
         Err(e) if e.kind() == std::io::ErrorKind::NotFound => {
-            return Ok(Loaded { config: Config::default(), warnings: vec![] });
+            return Ok(Loaded { config: Config::default(), warnings: vec![], unreadable: false });
         }
-        Err(e) => return Err(e.into()),
+        Err(e) => {
+            let warnings = vec![format!("{}: cannot be read ({e}) — using all defaults", path.display())];
+            return Ok(Loaded { config: Config::default(), warnings, unreadable: true });
+        }
     };
     Ok(load_str(&raw, path))
 }
@@ -428,7 +434,7 @@ fn load_str(raw: &str, path: &Path) -> Loaded {
             let msg = e.to_string();
             let first = msg.lines().next().unwrap_or("").trim().to_string();
             warnings.push(format!("{}: cannot be read ({first}) — using all defaults", path.display()));
-            return Loaded { config: Config::default(), warnings };
+            return Loaded { config: Config::default(), warnings, unreadable: true };
         }
     };
     let mut values = defaults();
@@ -459,7 +465,7 @@ fn load_str(raw: &str, path: &Path) -> Loaded {
     let (keys, key_warnings) = crate::tui::keymap::validate_keys(&config.keys);
     config.keys = keys;
     warnings.extend(key_warnings);
-    Loaded { config, warnings }
+    Loaded { config, warnings, unreadable: false }
 }
 
 /// The user's editor: `$VISUAL`, then `$EDITOR`, then `vi`.

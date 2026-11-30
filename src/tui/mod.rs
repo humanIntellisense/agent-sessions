@@ -42,6 +42,10 @@ pub fn config_mtime(ctx: &Ctx) -> Stamp {
 /// Read sessions.conf again and use it everywhere; tmux gets the new tmux settings if they changed.
 fn reload_config(ctx: &mut Ctx, app: &mut App) -> Result<Vec<String>> {
     let loaded = crate::config::load(&ctx.paths.config_file())?;
+    if loaded.unreadable {
+        // most likely half-written by an editor: keep what is in use until it can be read
+        return Ok(loaded.warnings);
+    }
     let tmux_changed = loaded.config.tmux != ctx.config.tmux;
     ctx.apply_config(loaded.config.clone());
     app.set_config(loaded.config);
@@ -141,6 +145,10 @@ pub fn run(mut ctx: Ctx) -> Result<()> {
     DEPTH.get_or_init(|| colors::Depth::from_setting(&ctx.config.ui.colors));
     let data_every = Duration::from_millis(ctx.config.ui.refresh_ms);
     app.flash = warnings_text(&ctx.config_warnings);
+    // tmux settings changed while the list was closed reach the running sessions now
+    if let Err(e) = crate::install::apply_tmux_settings(&ctx) {
+        app.flash = Some(format!("tmux settings: {e:#}"));
+    }
     let mut seen = config_mtime(&ctx);
     let mut term = ratatui::init();
     let (tx, rx) = mpsc::channel::<String>();

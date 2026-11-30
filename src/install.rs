@@ -51,10 +51,15 @@ pub fn tmux_key(key: &str) -> Result<String, String> {
 /// prefix key before any binding, so it could never detach.
 pub fn check_detach_key(key: &str) -> Result<String, String> {
     let k = tmux_key(key)?;
-    if k == "C-b" {
-        return Err("ctrl+b is tmux's own prefix key, so it can't detach; pick another".into());
+    let c = k.trim_start_matches("C-").chars().next().unwrap_or(' ');
+    if !c.is_ascii_lowercase() {
+        return Err("use ctrl+<letter>, e.g. ctrl+q".into());
     }
-    Ok(k)
+    match c {
+        'b' => Err("ctrl+b is tmux's own prefix key, so it can't detach; pick another".into()),
+        'h' | 'i' | 'm' => Err(format!("ctrl+{c} is the same key as Backspace, Tab or Enter; pick another")),
+        _ => Ok(k),
+    }
 }
 
 pub fn tmux_conf_contents(t: &crate::config::Tmux) -> String {
@@ -90,15 +95,16 @@ fn bound_detach_key(conf: &str) -> Option<String> {
 /// Regenerate tmux.conf from the settings and load it into the running sessions server, dropping
 /// the old detach key if it changed. Without a running server there is nothing more to do.
 pub fn apply_tmux_settings(ctx: &crate::ops::Ctx) -> Result<()> {
-    let old = std::fs::read_to_string(ctx.paths.tmux_conf()).ok().and_then(|c| bound_detach_key(&c));
     ensure_generated(&ctx.paths, &ctx.sessions_bin, &ctx.config)?;
     if ctx.tmux.list_sessions().unwrap_or_default().is_empty() {
         return Ok(());
     }
+    // the keys bound on the server, not in the file: the file may already have been rewritten
+    let old = ctx.tmux.root_detach_keys().unwrap_or_default();
     ctx.tmux.source_conf()?;
     let new = bound_detach_key(&tmux_conf_contents(&ctx.config.tmux));
-    if let Some(old) = old.filter(|o| Some(o) != new.as_ref()) {
-        ctx.tmux.unbind_root(&old)?;
+    for key in old.iter().filter(|o| Some(*o) != new.as_ref()) {
+        ctx.tmux.unbind_root(key)?;
     }
     Ok(())
 }

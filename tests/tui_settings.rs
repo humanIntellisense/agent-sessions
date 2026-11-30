@@ -195,3 +195,30 @@ fn hand_edit_reloads() {
     assert!(a.flash.as_deref().unwrap_or("").contains("reloaded"), "{:?}", a.flash);
 }
 
+
+#[test]
+fn broken_file_keeps_current_settings() {
+    let t = TestEnv::new();
+    let mut ctx = t.ctx();
+    let file = ctx.paths.config_file();
+    config::ensure_file(&file).unwrap();
+    let mut a = App::new(vec![], PathBuf::from("/"));
+    sessions::tui::save_setting(&mut ctx, &mut a, "ui.phone_tabs", Some(&Value::Int(3))).unwrap();
+    let mut seen = sessions::tui::config_mtime(&ctx);
+    std::thread::sleep(std::time::Duration::from_millis(20));
+    std::fs::write(&file, std::fs::read_to_string(&file).unwrap() + "\n[ui\n").unwrap();
+    assert!(sessions::tui::reload_if_changed(&mut ctx, &mut a, &mut seen));
+    assert_eq!(a.config.ui.phone_tabs, 3, "a half-written file must not reset everything");
+    assert_eq!(ctx.config.ui.phone_tabs, 3);
+    assert!(a.flash.as_deref().unwrap_or("").contains("settings"), "{:?}", a.flash);
+}
+
+#[test]
+fn unchanged_edit_is_not_saved() {
+    let mut a = settings();
+    let mut c = a.config.clone();
+    c.claude.extra_args = vec!["--allowedTools=Bash,Edit".into()];
+    a.set_config(c);
+    open(&mut a, "claude.extra_args");
+    assert_eq!(a.on_key(code(KeyCode::Enter)), Action::None, "Enter on an untouched value must not re-split it");
+}
