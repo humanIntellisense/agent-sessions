@@ -95,7 +95,7 @@ pub fn launch_argv(ctx: &Ctx, rec: &SessionRecord, launch: &Launch) -> Result<Ve
                 .codex_bin
                 .as_deref()
                 .ok_or_else(|| anyhow!("codex not found — install it or set SESSIONS_CODEX_BIN"))?;
-            shell_argv(&ctx.shell, &codex_args(bin, &[], &ctx.paths.handoffs_root(), launch))
+            shell_argv(&ctx.shell, &codex_args(bin, &crate::install::codex_hook_flags(&ctx.sessions_bin), &ctx.paths.handoffs_root(), launch))
         }
         Kind::Shell => shell_args(&ctx.shell),
     })

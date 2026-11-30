@@ -132,3 +132,19 @@ fn login_shell_is_an_existing_program() {
     let sh = sessions::agent::login_shell();
     assert!(Path::new(&sh).is_absolute() && Path::new(&sh).exists(), "{sh}");
 }
+
+#[test]
+fn codex_hook_flags_cover_all_events() {
+    use sessions::install::{codex_hook_flags, CODEX_HOOK_EVENTS};
+    let f = codex_hook_flags(Path::new("/opt/my apps/sessions"));
+    assert_eq!(f[0], "--dangerously-bypass-hook-trust");
+    assert!(f.iter().any(|x| x == "features.hooks=true"));
+    assert_eq!(CODEX_HOOK_EVENTS.len(), 8);
+    for ev in CODEX_HOOK_EVENTS {
+        let v = f.iter().find(|x| x.starts_with(&format!("hooks.{ev}="))).unwrap_or_else(|| panic!("{ev}"));
+        assert!(v.contains(&format!("hook {ev} --agent codex")), "{v}");
+        assert!(v.contains("'/opt/my apps/sessions'"), "{v}");
+    }
+    let pre = f.iter().find(|x| x.starts_with("hooks.PreToolUse=")).unwrap();
+    assert!(pre.contains(r#"matcher="*""#), "{pre}");
+}

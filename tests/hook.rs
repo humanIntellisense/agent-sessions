@@ -1,7 +1,7 @@
 mod common;
 use chrono::Utc;
 use common::TestEnv;
-use sessions::hook::{handle, HookEvent};
+use sessions::hook::{handle, Agent, HookEvent};
 use sessions::status::{read_status, write_status, State, Status};
 use sessions::store::{SessionRecord, SleepInfo, Store};
 use std::io::Write;
@@ -31,7 +31,11 @@ fn seed(t: &TestEnv) -> SessionRecord {
 }
 
 fn fire(t: &TestEnv, ev: HookEvent, stdin: &str) {
-    handle(&t.paths, &t.tmux, ev, Some("sid"), stdin, Utc::now()).unwrap();
+    handle(&t.paths, &t.tmux, ev, Agent::Claude, Some("sid"), stdin, Utc::now()).unwrap();
+}
+
+fn fire_cx(t: &TestEnv, ev: HookEvent, stdin: &str) {
+    handle(&t.paths, &t.tmux, ev, Agent::Codex, Some("sid"), stdin, Utc::now()).unwrap();
 }
 
 fn state(t: &TestEnv) -> Status {
@@ -192,4 +196,69 @@ fn transcript_path_recorded_and_kept() {
     }
     fire(&t, HookEvent::Notification, r#"{"notification_type":"permission_prompt","message":"m"}"#);
     assert_eq!(state(&t).transcript_path.as_deref(), Some(std::path::Path::new("/t/x.jsonl")));
+}
+
+#[test]
+fn codex_session_start_records_id_without_transcript() {
+    let t = TestEnv::new();
+    seed(&t);
+    Store::update(&t.paths, |s| {
+        s.by_id_mut("sid").unwrap().started = false;
+        Ok(())
+    })
+    .unwrap();
+    fire_cx(&t, HookEvent::SessionStart, r#"{"session_id":"019d-x","transcript_path":"/c/rollout.jsonl","source":"startup"}"#);
+    let s = Store::load(&t.paths).unwrap();
+    let r = s.by_id("sid").unwrap();
+    assert_eq!(r.agent_session_id, "019d-x");
+    assert!(r.started);
+    assert!(r.sleep.is_none());
+    assert_eq!(state(&t).transcript_path, None);
+}
+
+#[test]
+fn codex_permission_request_waits() {
+    let t = TestEnv::new();
+    seed(&t);
+    fire_cx(&t, HookEvent::PermissionRequest, r#"{"tool_name":"Bash","tool_input":{"command":"curl x"}}"#);
+    assert_eq!(state(&t).state, State::Waiting);
+    assert_eq!(state(&t).message.as_deref(), Some("needs permission: Bash"));
+    fire_cx(
+        &t,
+        HookEvent::PermissionRequest,
+        r#"{"tool_name":"Bash","tool_input":{"description":"Allow curl to access example.com?"}}"#,
+    );
+    assert_eq!(state(&t).message.as_deref(), Some("Allow curl to access example.com?"));
+}
+
+#[test]
+fn codex_interrupt_is_done() {
+    let t = TestEnv::new();
+    seed(&t);
+    fire_cx(&t, HookEvent::UserPromptSubmit, "{}");
+    assert_eq!(state(&t).state, State::Working);
+    fire_cx(&t, HookEvent::Interrupt, "{}");
+    assert_eq!(state(&t).state, State::Done);
+}
+
+#[test]
+fn codex_stop_done_and_no_rename_typed() {
+    let t = TestEnv::new();
+    seed(&t);
+    Store::update(&t.paths, |s| {
+        s.by_id_mut("sid").unwrap().pending_rename = Some("demo".into());
+        Ok(())
+    })
+    .unwrap();
+    fire_cx(&t, HookEvent::Stop, "{}");
+    assert_eq!(state(&t).state, State::Done);
+    assert_eq!(Store::load(&t.paths).unwrap().by_id("sid").unwrap().pending_rename.as_deref(), Some("demo"));
+}
+
+#[test]
+fn hook_without_sessions_id_is_noop_for_codex() {
+    let t = TestEnv::new();
+    seed(&t);
+    handle(&t.paths, &t.tmux, HookEvent::Stop, Agent::Codex, None, "{}", Utc::now()).unwrap();
+    assert!(read_status(&t.paths, "sid").is_none());
 }

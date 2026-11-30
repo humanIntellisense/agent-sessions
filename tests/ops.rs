@@ -274,7 +274,7 @@ fn create_codex_runs_fake_codex() {
     assert!(l[0].lines().any(|x| x == "hello"));
     assert!(l[0].contains(&format!("pwd={}", dir.display())));
     assert_eq!(rec(&t, "cx1").kind, Kind::Codex);
-    assert_eq!(rec(&t, "cx1").agent_session_id, "");
+    assert_eq!(r.agent_session_id, "", "codex picks its own id");
 }
 
 #[test]
@@ -332,4 +332,21 @@ fn create_sets_last_kind() {
     let t = TestEnv::new();
     ops::create(&t.ctx(), Kind::Shell, "s", &t.mkdir("s"), None).unwrap();
     assert_eq!(Store::load(&t.paths).unwrap().last_kind, Kind::Shell);
+}
+
+#[test]
+fn codex_status_and_resume_roundtrip() {
+    let t = TestEnv::new();
+    let ctx = t.ctx();
+    let r = ops::create(&ctx, Kind::Codex, "c", &t.mkdir("c"), Some("hi")).unwrap();
+    assert!(TestEnv::wait_until(Duration::from_secs(5), || {
+        read_status(&t.paths, &r.id).is_some_and(|s| s.state == State::Done) && rec(&t, "c").started
+    }));
+    let id = rec(&t, "c").agent_session_id;
+    assert!(id.starts_with("codex-"), "{id}");
+    ctx.tmux.kill_session("c").unwrap();
+    ops::start(&ctx, "c", StartMode::Resume).unwrap();
+    launches(&t, &r.id, 2);
+    let args = &t.launch_args(&r.id)[1];
+    assert_eq!(&args[0..2], ["resume", id.as_str()]);
 }

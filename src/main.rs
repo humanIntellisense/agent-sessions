@@ -48,15 +48,19 @@ enum Cmd {
         #[arg(long)]
         purge: bool,
     },
-    /// Internal: called by Claude Code hooks
+    /// Internal: called by Claude Code and Codex hooks
     #[command(hide = true)]
-    Hook { event: String },
+    Hook {
+        event: String,
+        #[arg(long, default_value = "claude")]
+        agent: String,
+    },
 }
 
 fn main() {
     let cli = Cli::parse();
-    if let Some(Cmd::Hook { event }) = &cli.command {
-        std::process::exit(sessions::hook::run_from_env(event));
+    if let Some(Cmd::Hook { event, agent }) = &cli.command {
+        std::process::exit(sessions::hook::run_from_env(event, agent));
     }
     let needs_tmux = !matches!(cli.command, Some(Cmd::Uninstall { .. }));
     if needs_tmux && !tmux::is_installed() {
