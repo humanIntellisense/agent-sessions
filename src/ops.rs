@@ -86,6 +86,11 @@ fn spawn(ctx: &Ctx, rec: &SessionRecord, launch: &Launch) -> Result<()> {
         // Codex's sandbox fails to start if a writable root is missing.
         let root = ctx.paths.handoffs_root();
         std::fs::create_dir_all(&root).with_context(|| format!("creating {}", root.display()))?;
+        // Codex sends no hook until its first prompt: start it as ready, not with a stale
+        // working/stopped/asleep state, keeping the interrupted mark.
+        let prev = read_status(&ctx.paths, &rec.id);
+        let interrupted = prev.as_ref().is_some_and(|s| s.interrupted);
+        write_status(&ctx.paths, &rec.id, &Status { interrupted, ..Status::after(prev.as_ref(), State::Done) })?;
     }
     let mut env = vec![
         ("SESSIONS_ID".to_string(), rec.id.clone()),

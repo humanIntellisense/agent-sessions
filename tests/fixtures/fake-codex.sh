@@ -16,7 +16,8 @@ done
 [ -z "$id" ] && id="codex-$$"
 if [ -f "$FAKE_LOG_DIR/fail-once" ]; then rm -f "$FAKE_LOG_DIR/fail-once"; exit 1; fi
 hook() { printf '%s' "$2" | "$SESSIONS_BIN" hook "$1" --agent codex >/dev/null 2>&1; }
-hook SessionStart "{\"session_id\":\"$id\",\"source\":\"startup\",\"transcript_path\":\"$FAKE_LOG_DIR/$id.jsonl\"}"
+# Real Codex fires SessionStart only with the first prompt; FAKE_CODEX_LAZY mimics that.
+[ -z "$FAKE_CODEX_LAZY" ] && hook SessionStart "{\"session_id\":\"$id\",\"source\":\"startup\",\"transcript_path\":\"$FAKE_LOG_DIR/$id.jsonl\"}"
 echo "fake codex ready"
 handle() {
   local line="$1"

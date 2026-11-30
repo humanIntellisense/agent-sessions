@@ -412,3 +412,19 @@ fn codex_start_creates_writable_root() {
     ops::create(&t.ctx(), Kind::Codex, "c", &t.mkdir("c"), None).unwrap();
     assert!(t.paths.handoffs_root().is_dir());
 }
+
+#[test]
+fn codex_restart_clears_stale_working_status() {
+    // Real Codex sends no hook until the first prompt, so a stale status must not linger.
+    let t = TestEnv::new();
+    let mut ctx = t.ctx();
+    let r = ops::create(&ctx, Kind::Codex, "c", &t.mkdir("c"), None).unwrap();
+    launches(&t, &r.id, 1);
+    ctx.tmux.kill_session("c").unwrap();
+    write_status(&t.paths, &r.id, &Status { interrupted: true, ..Status::new(State::Working) }).unwrap();
+    ctx.extra_env.push(("FAKE_CODEX_LAZY".into(), "1".into()));
+    ops::start(&ctx, "c", StartMode::Resume).unwrap();
+    let st = read_status(&t.paths, &r.id).unwrap();
+    assert_eq!(st.state, State::Done);
+    assert!(st.interrupted, "the interrupted mark is kept");
+}
