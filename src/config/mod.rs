@@ -3,7 +3,7 @@
 mod file;
 pub mod schema;
 
-pub use file::{default_file, ensure_file, reset_value, set_value, to_toml, value_for};
+pub use file::{default_file, ensure_file, markdown_table, reset_value, set_value, to_toml, value_for};
 pub use schema::{find, Applies, DefaultValue, Setting, SettingKind, SETTINGS};
 
 use anyhow::Result;
@@ -364,7 +364,7 @@ pub fn check(setting: &Setting, item: &toml_edit::Item) -> Result<Value, String>
                 return Err("a key name cannot be empty".into());
             }
             if setting.key == "tmux.detach_key" {
-                crate::install::tmux_key(&t)?;
+                crate::install::check_detach_key(&t)?;
             } else {
                 let spec = crate::tui::keymap::parse_key(&t)?;
                 if let Some(why) = crate::tui::keymap::reserved(setting.key, &spec) {
@@ -460,4 +460,28 @@ fn load_str(raw: &str, path: &Path) -> Loaded {
     config.keys = keys;
     warnings.extend(key_warnings);
     Loaded { config, warnings }
+}
+
+/// The user's editor: `$VISUAL`, then `$EDITOR`, then `vi`.
+pub fn editor() -> String {
+    ["VISUAL", "EDITOR"]
+        .iter()
+        .find_map(|v| std::env::var(v).ok().filter(|e| !e.trim().is_empty()))
+        .unwrap_or_else(|| "vi".to_string())
+}
+
+/// Open `path` in the user's editor (which may carry arguments, e.g. "code -w") and wait for it.
+pub fn open_in_editor(path: &Path) -> Result<()> {
+    let editor = editor();
+    let status = std::process::Command::new("sh")
+        .arg("-c")
+        .arg(format!("{editor} \"$1\""))
+        .arg("sh")
+        .arg(path)
+        .status()
+        .map_err(|e| anyhow::anyhow!("running {editor}: {e}"))?;
+    if !status.success() {
+        anyhow::bail!("{editor} exited with an error");
+    }
+    Ok(())
 }

@@ -92,26 +92,13 @@ fn edit_external(term: &mut DefaultTerminal, ctx: &Ctx, key: &str) -> Result<Opt
     let tmp = ctx.paths.state_dir.join(format!("edit-{}.txt", key.replace('.', "-")));
     std::fs::create_dir_all(&ctx.paths.state_dir)?;
     std::fs::write(&tmp, format!("{current}\n"))?;
-    let editor = std::env::var("VISUAL")
-        .ok()
-        .filter(|e| !e.trim().is_empty())
-        .or_else(|| std::env::var("EDITOR").ok().filter(|e| !e.trim().is_empty()))
-        .unwrap_or_else(|| "vi".to_string());
     ratatui::restore();
-    let status = std::process::Command::new("sh")
-        .arg("-c")
-        .arg(format!("{editor} \"$1\""))
-        .arg("sh")
-        .arg(&tmp)
-        .status();
+    let ran = crate::config::open_in_editor(&tmp);
     *term = ratatui::init();
     term.clear()?;
-    let status = status.with_context(|| format!("running {editor}"))?;
     let text = std::fs::read_to_string(&tmp);
     let _ = std::fs::remove_file(&tmp);
-    if !status.success() {
-        anyhow::bail!("{editor} exited with an error; nothing saved");
-    }
+    ran.context("nothing saved")?;
     let mut text = text?;
     if text.ends_with('\n') {
         text.pop();

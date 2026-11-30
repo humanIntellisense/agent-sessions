@@ -176,13 +176,24 @@ fn tmux_conf_from_settings() {
     t.history_lines = 1000;
     t.mouse = true;
     t.status_bar = false;
-    t.detach_key = "ctrl+b".into();
+    t.detach_key = "ctrl+t".into();
     let c = tmux_conf_contents(&t);
-    for line in ["set -g history-limit 1000", "set -g mouse on", "set -g status off", "bind -n C-b detach-client",
-                 r#"set -g status-right "^B back to sessions""#] {
+    for line in ["set -g history-limit 1000", "set -g mouse on", "set -g status off", "bind -n C-t detach-client",
+                 r#"set -g status-right "^T back to sessions""#] {
         assert!(c.lines().any(|l| l == line), "missing: {line}\n{c}");
     }
     assert!(!c.contains("C-q"));
+}
+
+#[test]
+fn ctrl_b_detach_key_is_rejected() {
+    // tmux takes its prefix key (Ctrl+B) before any `bind -n`, so it could never detach
+    let d = tempfile::tempdir().unwrap();
+    let p = d.path().join("sessions.conf");
+    std::fs::write(&p, "[tmux]\ndetach_key = \"ctrl+b\"\n").unwrap();
+    let l = sessions::config::load(&p).unwrap();
+    assert_eq!(l.config.tmux.detach_key, "ctrl+q");
+    assert!(l.warnings.iter().any(|w| w.contains("prefix")), "{:?}", l.warnings);
 }
 
 #[test]

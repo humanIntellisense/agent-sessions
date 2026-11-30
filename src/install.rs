@@ -47,6 +47,16 @@ pub fn tmux_key(key: &str) -> Result<String, String> {
     }
 }
 
+/// A usable `tmux.detach_key`: `ctrl+<character>`, and not Ctrl+B, which tmux takes as its own
+/// prefix key before any binding, so it could never detach.
+pub fn check_detach_key(key: &str) -> Result<String, String> {
+    let k = tmux_key(key)?;
+    if k == "C-b" {
+        return Err("ctrl+b is tmux's own prefix key, so it can't detach; pick another".into());
+    }
+    Ok(k)
+}
+
 pub fn tmux_conf_contents(t: &crate::config::Tmux) -> String {
     let key = tmux_key(&t.detach_key).unwrap_or_else(|_| "C-q".to_string());
     let shown = key.trim_start_matches("C-").to_ascii_uppercase();

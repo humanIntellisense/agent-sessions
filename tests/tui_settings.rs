@@ -107,7 +107,9 @@ fn key_capture() {
     let mut a = settings();
     assert_eq!(open(&mut a, "detach_key"), Action::None);
     assert!(render(&a, 45, 20).contains("press"), "capture prompt");
-    assert_eq!(a.on_key(ctrl('b')), Action::SaveSetting { key: "tmux.detach_key".into(), value: Value::Text("ctrl+b".into()) });
+    assert_eq!(a.on_key(ctrl('b')), Action::None, "Ctrl+B is tmux's prefix");
+    assert!(render(&a, 45, 20).contains("prefix"), "{}", render(&a, 45, 20));
+    assert_eq!(a.on_key(ctrl('t')), Action::SaveSetting { key: "tmux.detach_key".into(), value: Value::Text("ctrl+t".into()) });
 }
 
 #[test]

@@ -579,13 +579,13 @@ fn help_shows_configured_keys() {
     let mut a = app();
     let mut c = a.config.clone();
     c.keys.new = "a".into();
-    c.tmux.detach_key = "ctrl+b".into();
+    c.tmux.detach_key = "ctrl+t".into();
     a.set_config(c);
     a.on_key(key('?'));
     let all = render(&a, 60, 30, None).join("\n");
     assert!(all.lines().any(|l| l.trim_start().starts_with("a ") && l.contains("new session")), "{all}");
     assert!(all.contains("Ctrl+S") && all.contains("settings"), "{all}");
-    assert!(all.contains("Ctrl+B"), "{all}");
+    assert!(all.contains("Ctrl+T"), "{all}");
     a.on_key(key('x'));
     let all = render(&a, 60, 30, None).join("\n");
     assert!(all.contains("a new"), "footer: {all}");

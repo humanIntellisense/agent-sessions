@@ -111,8 +111,15 @@ sessions attach api
 | `z` / `Z` | sleep the selected / all sessions |
 | `/` | filter by name |
 | `?` | help |
+| `Ctrl+S` | settings |
 | `q` | close the list (sessions keep running) |
 | **`Ctrl+Q`** | inside a session: back to the list |
+
+Every key can be changed in the settings.
+
+## Settings
+
+Programs, sleep timings and prompts, colours, layout, keys and the tmux options are all settings in `~/.config/sessions/sessions.conf`, created on first run with today's defaults and a comment on each line. Change them in the list with **Ctrl+S**, or edit the file: the open list picks up the change. `sessions config check` reports anything it can't use; that setting keeps its default. Every setting is listed in the [manual](docs/MANUAL.md#settings).
 
 ## Sleep and wake
 

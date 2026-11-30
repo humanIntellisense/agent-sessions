@@ -165,10 +165,10 @@ fn detach_key_applies_to_running_server() {
         String::from_utf8_lossy(&o.stdout).into_owned()
     };
     assert!(keys().contains("C-q"), "{}", keys());
-    ctx.config.tmux.detach_key = "ctrl+b".into();
+    ctx.config.tmux.detach_key = "ctrl+t".into();
     sessions::install::apply_tmux_settings(&ctx).unwrap();
     let k = keys();
-    assert!(k.contains("C-b") && k.contains("detach-client"), "{k}");
+    assert!(k.contains("C-t") && k.contains("detach-client"), "{k}");
     assert!(!k.contains(" C-q "), "old key still bound: {k}");
 }
 

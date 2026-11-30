@@ -133,3 +133,22 @@ pub fn reset_value(path: &Path, key: &str) -> Result<()> {
     let setting = find(key).ok_or_else(|| anyhow::anyhow!("{key}: unknown setting"))?;
     set_value(path, key, &Value::from(setting.default))
 }
+
+/// Every setting as a Markdown table (for the manual).
+pub fn markdown_table() -> String {
+    let mut out = String::from("| Setting | Default | What it does |\n|---|---|---|\n");
+    for s in SETTINGS {
+        let d = match (s.kind, s.default) {
+            (SettingKind::MultilineText, _) => "(text)".to_string(),
+            (_, DefaultValue::Text("")) => "`\"\"`".to_string(),
+            (k, d) => format!("`{}`", render_default(k, d)),
+        };
+        let applies = match s.applies {
+            super::Applies::Now => "",
+            a => a.text(),
+        };
+        let help = if applies.is_empty() { s.help.to_string() } else { format!("{} *({applies})*", s.help) };
+        out.push_str(&format!("| `{}` | {} | {} |\n", s.key, d, help.replace('|', "\\|")));
+    }
+    out
+}

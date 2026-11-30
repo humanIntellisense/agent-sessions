@@ -186,3 +186,60 @@ fn config_program_used_without_env() {
         .map(|d| d.count() > 0)
         .unwrap_or(false)));
 }
+
+// ---- sessions config (config Task 8) ----
+
+#[test]
+fn config_path_prints_file() {
+    let t = TestEnv::new();
+    let o = run(&t, &["config", "path"]);
+    assert!(o.status.success());
+    assert_eq!(stdout(&o).trim(), t.paths.config_file().display().to_string());
+}
+
+#[test]
+fn config_check_ok_and_bad() {
+    let t = TestEnv::new();
+    let o = run(&t, &["config", "check"]);
+    assert!(o.status.success(), "{}", String::from_utf8_lossy(&o.stderr));
+    assert!(stdout(&o).contains("no problems"), "{}", stdout(&o));
+    std::fs::write(t.paths.config_file(), "[ui]\nphone_tabs = \"five\"\n").unwrap();
+    let o = run(&t, &["config", "check"]);
+    assert_eq!(o.status.code(), Some(1));
+    let out = stdout(&o) + &String::from_utf8_lossy(&o.stderr);
+    assert!(out.contains("ui.phone_tabs"), "{out}");
+    assert_eq!(out.matches("ui.phone_tabs").count(), 1, "reported once: {out}");
+}
+
+#[test]
+fn config_reset_yes_restores_defaults_and_backup() {
+    let t = TestEnv::new();
+    std::fs::write(t.paths.config_file(), "# mine\n[ui]\nphone_tabs = 2\n").unwrap();
+    let o = run(&t, &["config", "reset", "--yes"]);
+    assert!(o.status.success(), "{}", String::from_utf8_lossy(&o.stderr));
+    assert_eq!(std::fs::read_to_string(t.paths.config_file()).unwrap(), sessions::config::default_file());
+    let bak = t.paths.config_file().with_extension("conf.bak");
+    assert_eq!(std::fs::read_to_string(bak).unwrap(), "# mine\n[ui]\nphone_tabs = 2\n");
+}
+
+#[test]
+fn config_reset_without_yes_needs_an_answer() {
+    let t = TestEnv::new();
+    std::fs::write(t.paths.config_file(), "[ui]\nphone_tabs = 2\n").unwrap();
+    let o = run(&t, &["config", "reset"]); // stdin is empty: no answer
+    assert!(!o.status.success());
+    assert_eq!(std::fs::read_to_string(t.paths.config_file()).unwrap(), "[ui]\nphone_tabs = 2\n");
+}
+
+#[test]
+fn config_edit_runs_editor() {
+    let t = TestEnv::new();
+    let o = Command::new(env!("CARGO_BIN_EXE_sessions"))
+        .args(["config", "edit"])
+        .envs(t.env.iter().cloned())
+        .env("VISUAL", "sed -i s/phone_tabs\\ =\\ 5/phone_tabs\\ =\\ 4/")
+        .output()
+        .unwrap();
+    assert!(o.status.success(), "{}", String::from_utf8_lossy(&o.stderr));
+    assert!(std::fs::read_to_string(t.paths.config_file()).unwrap().contains("phone_tabs = 4"));
+}

@@ -4,6 +4,22 @@ use sessions::ops::{self, Ctx, StartMode};
 use sessions::{install, sleep, tmux, view};
 use std::path::PathBuf;
 
+#[derive(Subcommand)]
+enum ConfigCmd {
+    /// Print where the settings file is
+    Path,
+    /// Report anything wrong in the settings file (exit 1 if something is)
+    Check,
+    /// Put every setting back to its default (the old file is kept as sessions.conf.bak)
+    Reset {
+        /// Don't ask first
+        #[arg(long)]
+        yes: bool,
+    },
+    /// Open the settings file in $VISUAL / $EDITOR, then check it
+    Edit,
+}
+
 #[derive(Parser)]
 #[command(name = "sessions", version, about = "Keyboard-first manager for Claude Code, Codex and shell sessions in tmux")]
 struct Cli {
@@ -51,6 +67,11 @@ enum Cmd {
         #[arg(long)]
         purge: bool,
     },
+    /// Settings file: show its path, check it, reset it or open it in your editor
+    Config {
+        #[command(subcommand)]
+        action: ConfigCmd,
+    },
     /// Internal: called by Claude Code and Codex hooks
     #[command(hide = true)]
     Hook {
@@ -65,6 +86,15 @@ fn main() {
     if let Some(Cmd::Hook { event, agent }) = &cli.command {
         std::process::exit(sessions::hook::run_from_env(event, agent));
     }
+    if let Some(Cmd::Config { action }) = &cli.command {
+        match config_cmd(action) {
+            Ok(code) => std::process::exit(code),
+            Err(e) => {
+                eprintln!("error: {e:#}");
+                std::process::exit(1);
+            }
+        }
+    }
     let needs_tmux = !matches!(cli.command, Some(Cmd::Uninstall { .. }));
     if needs_tmux && !tmux::is_installed() {
         eprintln!("tmux is required: {}", install::tmux_install_hint());
@@ -75,6 +105,59 @@ fn main() {
         Err(e) => {
             eprintln!("error: {e:#}");
             std::process::exit(1);
+        }
+    }
+}
+
+/// `sessions config …`: works without tmux.
+fn config_cmd(action: &ConfigCmd) -> Result<i32> {
+    use sessions::config;
+    let paths = sessions::paths::Paths::from_env()?;
+    let file = paths.config_file();
+    let check = |file: &std::path::Path| -> Result<i32> {
+        let loaded = config::load(file)?;
+        if loaded.warnings.is_empty() {
+            println!("{}: no problems", file.display());
+            return Ok(0);
+        }
+        for w in &loaded.warnings {
+            println!("{w}");
+        }
+        Ok(1)
+    };
+    match action {
+        ConfigCmd::Path => {
+            println!("{}", file.display());
+            Ok(0)
+        }
+        ConfigCmd::Check => {
+            config::ensure_file(&file)?;
+            check(&file)
+        }
+        ConfigCmd::Reset { yes } => {
+            if !yes {
+                eprint!("Put every setting in {} back to its default? [y/N] ", file.display());
+                let mut answer = String::new();
+                std::io::stdin().read_line(&mut answer)?;
+                if !matches!(answer.trim(), "y" | "Y" | "yes") {
+                    eprintln!("nothing changed");
+                    return Ok(1);
+                }
+            }
+            if file.exists() {
+                let bak = file.with_extension("conf.bak");
+                std::fs::copy(&file, &bak).with_context(|| format!("keeping a copy at {}", bak.display()))?;
+                println!("old settings kept in {}", bak.display());
+            }
+            std::fs::create_dir_all(&paths.config_dir)?;
+            sessions::fsutil::write_atomic(&file, config::default_file().as_bytes())?;
+            println!("{}: every setting is back to its default", file.display());
+            Ok(0)
+        }
+        ConfigCmd::Edit => {
+            config::ensure_file(&file)?;
+            config::open_in_editor(&file)?;
+            check(&file)
         }
     }
 }
@@ -175,6 +258,6 @@ fn run(cmd: Option<Cmd>) -> Result<i32> {
             install::uninstall(&ctx.paths, purge)?;
             Ok(0)
         }
-        Some(Cmd::Hook { .. }) => unreachable!("handled in main"),
+        Some(Cmd::Hook { .. } | Cmd::Config { .. }) => unreachable!("handled in main"),
     }
 }

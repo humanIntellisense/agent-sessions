@@ -10,6 +10,7 @@
 - [Commands](#commands)
 - [Sleep and wake](#sleep-and-wake)
 - [Restore at boot](#restore-at-boot)
+- [Settings](#settings)
 - [Files](#files)
 - [Environment variables](#environment-variables)
 - [Phones and SSH apps](#phones-and-ssh-apps)
@@ -139,6 +140,10 @@ sessions sleep [name…]           sleep the named sessions, or all running ones
 sessions wake [name…]            wake the named sessions, or all asleep ones
 sessions install                 one-time setup: config files and restore at boot
 sessions uninstall [--purge]     undo install; --purge also deletes saved sessions and notes
+sessions config path             print where the settings file is
+sessions config check            report problems in the settings file (exit 1 if any)
+sessions config reset [--yes]    every setting back to its default (old file kept as .bak)
+sessions config edit             open the settings file in $VISUAL / $EDITOR, then check it
 sessions --version
 ```
 
@@ -154,6 +159,8 @@ For each running session, in parallel, `sleep`:
 2. sends a hand-off request asking Claude to write notes covering the goal, what is done, what was in progress, next steps, open questions and decisions, and relevant files and commands;
 3. waits up to 5 minutes for Claude to finish with a non-empty notes file;
 4. sends `/exit`, closing the tmux session if Claude hasn't exited after 10 s.
+
+These waits, the hand-off request and the wake messages are all settings (`[sleep]` in [Settings](#settings)).
 
 Notes are written to `~/.local/state/sessions/handoffs/<session-id>/<timestamp>.md`. The last 5 per session are kept. The `permissions` in the generated hooks file let Claude write there without asking; Codex gets the folder as an extra writable root. Codex sessions sleep and wake the same way. Shell sessions are skipped by sleep and keep running.
 
@@ -186,10 +193,83 @@ If a session could not write notes in time, it is shown as `asleep · no hand-of
 
 Run `sessions install` again after moving the `sessions` binary.
 
+## Settings
+
+Everything that used to be fixed (programs, sleep timings and prompts, colours, layout, keys, tmux) is a setting in `~/.config/sessions/sessions.conf`. The file is TOML, created on first run with every setting at its default and a comment explaining each one.
+
+Change settings either way:
+
+- **In the list:** press **Ctrl+S**. `←`/`→` switch section, `↑`/`↓` pick a setting, `/` searches by name, `Enter` changes it (toggles, cycles a choice, asks for the new key, or opens a one-line editor; long prompts open in `$VISUAL`/`$EDITOR`), `d` puts it back to its default, `Esc` goes back. Changed settings are marked `•`. Saving keeps everything else in the file, comments included.
+- **In a text editor:** edit the file (or run `sessions config edit`). An open list picks up the change within a second.
+
+A value that can't be used (a typo, a number out of range, a key used twice) is reported, when the list opens and by `sessions config check`, and that setting keeps its default. Nothing else is affected. Deleting a line also puts that setting back to its default.
+
+Most settings apply at once. Program paths and agent options apply to sessions started after the change; the tmux settings are loaded into the running sessions right away; `ui.refresh_ms` and `ui.colors` apply the next time the list opens. The environment variables below still win over the file.
+
+Keys: a single character (`"n"`, `"S"` for Shift+s, `"/"`), `"ctrl+<character>"`, or `"enter"`, `"esc"`, `"tab"`, `"up"`, `"down"`. `Enter`, `Esc`, `1`–`9`, `y`, `Ctrl+C` and the arrow keys keep their fixed meanings and can't be taken. Most terminals can't send `Ctrl+,` or `Ctrl+.`, so pick a letter. `tmux.detach_key` must be `ctrl+<character>`, and not `ctrl+b`: tmux keeps Ctrl+B as its own prefix key, so it would never detach.
+
+| Setting | Default | What it does |
+|---|---|---|
+| `general.default_kind` | `"last"` | Kind preselected when you create a session: the one used last, or always claude, codex or shell. |
+| `general.recent_folders` | `20` | How many recently used folders the new-session flow remembers. |
+| `general.start_timeout_ms` | `5000` | How long a start waits to confirm the session came up, in milliseconds. |
+| `claude.program` | `""` | Path of the claude program. Empty: found on PATH and in program_search.dirs. *(applies to sessions started after the change)* |
+| `claude.remote_control` | `true` | Start Claude with Remote Control, so sessions also show up in the Claude apps. *(applies to sessions started after the change)* |
+| `claude.extra_args` | `[]` | Extra command-line arguments for claude, e.g. ["--model", "opus"]. *(applies to sessions started after the change)* |
+| `codex.program` | `""` | Path of the codex program. Empty: found on PATH and in program_search.dirs. *(applies to sessions started after the change)* |
+| `codex.extra_args` | `[]` | Extra command-line arguments for codex, e.g. ["--model", "gpt-5"]. *(applies to sessions started after the change)* |
+| `codex.writable_handoffs` | `true` | Let Codex's sandbox write the hand-off notes folder (needed for sleep). *(applies to sessions started after the change)* |
+| `shell.program` | `""` | Shell for shell sessions and for starting agents. Empty: your login shell. *(applies to sessions started after the change)* |
+| `shell.idle_names` | `["sh", "bash", "zsh", "fish", "dash", "ksh", "mksh", "tcsh", "csh", "nu"]` | Program names that mean a shell session is idle at its prompt. |
+| `program_search.dirs` | `["~/.local/bin", "~/.claude/local", "~/.npm-global/bin", "/opt/homebrew/bin", "/usr/local/bin", "/usr/bin"]` | Folders searched for claude and codex when they are not on PATH (~ is your home). |
+| `sleep.handoff_timeout_secs` | `300` | How long a session may take to write its hand-off notes before it is closed anyway. |
+| `sleep.idle_wait_secs` | `60` | How long to wait for a paused session to settle before asking for notes. |
+| `sleep.stable_secs` | `3` | Seconds the screen must stay unchanged to count as settled. |
+| `sleep.exit_grace_secs` | `10` | How long to wait for the agent to exit before its tmux session is closed. |
+| `sleep.keep_handoffs` | `5` | How many hand-off notes to keep per session. |
+| `sleep.handoff_prompt` | (text) | Message asking a session to write its hand-off notes. {path} is the notes file. |
+| `sleep.wake_prompt_continue` | (text) | First message on wake for a session that was working. {path} is the notes file. |
+| `sleep.wake_prompt_wait` | (text) | First message on wake for a session that was idle. {path} is the notes file. |
+| `restore.network_wait_secs` | `120` | At boot, how long to wait for the network before restoring sessions. |
+| `ui.wide_columns` | `100` | From this many columns the list shows the preview beside the tabs instead of below. |
+| `ui.phone_tabs` | `5` | Most tabs shown at once in the narrow (phone) layout. |
+| `ui.refresh_ms` | `1000` | How often the list reloads statuses and the preview, in milliseconds. *(applies the next time the list opens)* |
+| `ui.spinner` | `true` | Animate the working indicator. |
+| `ui.colors` | `"auto"` | Colour mode: auto (24-bit when the terminal says so), truecolor or 256. *(applies the next time the list opens)* |
+| `theme.background` | `"#1e1e2e"` | Background. |
+| `theme.selected` | `"#2a2b3c"` | Background of the selected tab. |
+| `theme.text` | `"#cdd6f4"` | Normal text. |
+| `theme.name` | `"#a6e3a1"` | Session names. |
+| `theme.folder` | `"#cba6f7"` | Folders, and the bar marking the selected tab. |
+| `theme.waiting` | `"#fab387"` | Sessions waiting for you. |
+| `theme.working` | `"#89b4fa"` | Sessions working. |
+| `theme.done` | `"#a6e3a1"` | Finished sessions and idle shells. |
+| `theme.muted` | `"#6c7086"` | Ages, hints and stopped sessions. |
+| `theme.error` | `"#f38ba8"` | Errors. |
+| `theme.claude` | `"#d97757"` | The context-size mark on Claude tabs. |
+| `tmux.detach_key` | `"ctrl+q"` | Key that leaves a session and returns to the list (ctrl+<letter>). *(applies to tmux right away)* |
+| `tmux.history_lines` | `50000` | Scrollback lines kept per session. *(applies to tmux right away)* |
+| `tmux.mouse` | `false` | Mouse support inside sessions. *(applies to tmux right away)* |
+| `tmux.status_bar` | `true` | Show the bar with the session name inside sessions. *(applies to tmux right away)* |
+| `keys.new` | `"n"` | New session. |
+| `keys.rename` | `"r"` | Rename the selected session. |
+| `keys.delete` | `"d"` | Delete the selected session. |
+| `keys.start` | `"s"` | Start a stopped session / wake an asleep one. |
+| `keys.start_fresh` | `"S"` | Start the selected session with a new conversation. |
+| `keys.sleep` | `"z"` | Sleep the selected session. |
+| `keys.sleep_all` | `"Z"` | Sleep all sessions. |
+| `keys.filter` | `"/"` | Filter by name. |
+| `keys.help` | `"?"` | Show the keys. |
+| `keys.settings` | `"ctrl+s"` | Open the settings. |
+| `keys.quit` | `"q"` | Close the list (sessions keep running). |
+| `keys.down` | `"j"` | Move down (the arrow keys always work too). |
+| `keys.up` | `"k"` | Move up (the arrow keys always work too). |
+
 ## Files
 
 | Path | What |
 |---|---|
+| `~/.config/sessions/sessions.conf` | your settings (see [Settings](#settings)) |
 | `~/.config/sessions/sessions.json` | saved sessions: name, kind, folder, conversation id, sleep info (0.3.0's format can't be read by 0.2.x) |
 | `~/.config/sessions/tmux.conf` | config for the `tmux -L sessions` server (regenerated) |
 | `~/.config/sessions/claude-hooks.json` | hooks and permissions passed to Claude with `--settings` (regenerated) |
@@ -207,10 +287,10 @@ Your own `~/.claude/settings.json`, `~/.codex`, your tmux server and your tmux c
 | Variable | Effect |
 |---|---|
 | `SESSIONS_TMUX_SOCKET` | tmux socket name instead of `sessions` (handy for a second, separate set of sessions) |
-| `SESSIONS_CLAUDE_BIN` | path of the `claude` binary to run |
-| `SESSIONS_CODEX_BIN` | path of the `codex` binary to run |
-| `SESSIONS_START_GRACE_MS` | how long a start waits to confirm Claude came up (default 5000) |
-| `COLORTERM` | `truecolor` or `24bit` enables 24-bit colour; otherwise the 256-colour palette is used |
+| `SESSIONS_CLAUDE_BIN` | path of the `claude` binary to run (overrides `claude.program`) |
+| `SESSIONS_CODEX_BIN` | path of the `codex` binary to run (overrides `codex.program`) |
+| `SESSIONS_START_GRACE_MS` | how long a start waits to confirm Claude came up (overrides `general.start_timeout_ms`) |
+| `COLORTERM` | with `ui.colors = "auto"`: `truecolor` or `24bit` enables 24-bit colour; otherwise the 256-colour palette is used |
 | `SESSIONS_ID` | set by `sessions` inside each session for its hooks; don't set it yourself |
 
 ## Phones and SSH apps

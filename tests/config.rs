@@ -231,3 +231,11 @@ fn value_for_kinds() {
     assert_eq!(value_for(s("claude.extra_args"), ""), Ok(Value::List(vec![])));
     assert_eq!(value_for(s("claude.program"), ""), Ok(Value::Text("".into())));
 }
+
+#[test]
+fn manual_lists_every_setting() {
+    let manual = include_str!("../docs/MANUAL.md");
+    for s in SETTINGS {
+        assert!(manual.contains(&format!("`{}`", s.key)), "{} is not in docs/MANUAL.md", s.key);
+    }
+}
