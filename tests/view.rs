@@ -341,3 +341,11 @@ fn codex_pane_blocker() {
     assert!(pane_blocker(pane, Kind::Codex).unwrap().contains("Codex"));
     assert_eq!(pane_blocker(pane, Kind::Shell), None);
 }
+
+#[test]
+fn codex_without_status_is_ready_not_working() {
+    // Codex fires its first hook only with the first prompt: until then it sits at its prompt.
+    let r = kinded("cx", Kind::Codex);
+    assert_eq!(effective_state(&r, None, true), State::Done);
+    assert_eq!(effective_state(&rec("cl"), None, true), State::Working);
+}

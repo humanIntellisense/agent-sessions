@@ -403,3 +403,12 @@ fn rename_busy_shell_sets_no_pending_rename() {
     ops::rename(&ctx, "s", "s2").unwrap();
     assert_eq!(rec(&t, "s2").pending_rename, None);
 }
+
+#[test]
+fn codex_start_creates_writable_root() {
+    // Codex's sandbox fails to start if a writable root is missing.
+    let t = TestEnv::new();
+    assert!(!t.paths.handoffs_root().exists());
+    ops::create(&t.ctx(), Kind::Codex, "c", &t.mkdir("c"), None).unwrap();
+    assert!(t.paths.handoffs_root().is_dir());
+}

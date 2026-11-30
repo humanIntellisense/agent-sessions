@@ -26,6 +26,14 @@ claude --session-id <id> -n <name> --remote-control <name> --settings ~/.config/
 
 Claude is started through your login shell (`$SHELL -lc …`), so your `PATH` and profile apply, the same as when you type `claude` yourself.
 
+A session has a **kind**, chosen when it is created:
+
+- **Claude Code** (the default), started as above.
+- **Codex**, started as `codex [-c <hook overrides>] -c sandbox_workspace_write.writable_roots=[<hand-off folder>] [first task]`, or `codex resume <id> …` to continue. The hooks are passed with `-c` and `--dangerously-bypass-hook-trust` for that run only: `~/.codex` is never edited, but any other Codex hooks you have configured also run without a trust prompt in these sessions. Codex picks its own conversation id; `sessions` learns it from Codex's first hook, which fires with the first prompt.
+- **shell**, your login shell (`$SHELL -l`) in the folder. No agent, no hooks.
+
+In the list, Codex tabs are marked `cx` and shell tabs `$`; Claude tabs have no mark.
+
 Saved sessions outlive the tmux server. When a session isn't running (after a reboot, a crash or a sleep), it stays in the list as stopped or asleep and can be started again with its conversation.
 
 ## The list
@@ -75,9 +83,10 @@ When space runs out, the second line keeps the status first, then the folder's o
 
 Press `n` in the list:
 
-1. **Folder.** `↑`/`↓` or `1`–`9` pick one of your recent folders. Or type a path: `~` works, and Tab completes folder names. The folder must exist.
-2. **Name.** Suggested from the folder name. Letters, digits, `_` and `-`; it must be unique. (No dots: tmux before 3.5 silently renames `a.b` to `a_b`.)
-3. **First task** (optional). Sent to Claude as the first message. Leave it empty to start Claude idle.
+1. **Type.** `c` Claude Code, `x` Codex, `s` shell (or `↑`/`↓`). The kind you used last is preselected, so for the usual kind it is just Enter. Codex is greyed out when the `codex` program can't be found.
+2. **Folder.** `↑`/`↓` or `1`–`9` pick one of your recent folders. Or type a path: `~` works, and Tab completes folder names. The folder must exist.
+3. **Name.** Suggested from the folder name. Letters, digits, `_` and `-`; it must be unique. (No dots: tmux before 3.5 silently renames `a.b` to `a_b`.)
+4. **First task** (optional, not for shells). Sent to the agent as the first message. Leave it empty to start it idle.
 
 ![New session](images/new-session.png)
 
@@ -86,12 +95,12 @@ After it starts you can attach right away (Enter) or go back to the list (Esc).
 From the command line:
 
 ```sh
-sessions new <name> [--dir <folder>] [--prompt "<first task>"] [--attach]
+sessions new <name> [--kind claude|codex|shell] [--dir <folder>] [--prompt "<first task>"] [--attach]
 ```
 
-`--dir` defaults to the current folder.
+`--kind` defaults to `claude`, `--dir` to the current folder. `--prompt` is refused for shells.
 
-**Trusting a folder.** The first time Claude Code opens a folder it asks whether you trust it, and it reports no status until you answer. The list detects that question and shows the session as `● waiting feedback` with "Claude asks whether you trust this folder". Attach and answer it once.
+**Trusting a folder.** The first time Claude Code opens a folder it asks whether you trust it, and it reports no status until you answer. The list detects that question and shows the session as `● waiting feedback` with "Claude asks whether you trust this folder". Attach and answer it once. Codex asks the same in a folder it doesn't trust yet ("Trust this folder?"), shown as "Codex asks whether you trust this folder".
 
 ## Attaching and detaching
 
@@ -111,13 +120,17 @@ The `sessions` tmux server has the mouse off and a 50,000-line scrollback. Its p
 | `○ stopped` | not running (after a reboot, a crash, or Claude exited) | no tmux session |
 | `z asleep` | closed by `sleep`; will start from its hand-off notes | `sleep` |
 
-`sessions ls` prints the same states as plain text.
+Codex sessions use the same states: `PermissionRequest` → waiting (with Codex's own description of the request), `UserPromptSubmit`/`PreToolUse`/`PostToolUse` → working, `Stop` or `Interrupt` (Esc) → finished. A new Codex session shows finished until its first prompt. Declining a Codex permission with Esc leaves it waiting until your next prompt.
+
+Shell sessions show `✓ idle` when the shell is at its prompt, or `⠿ <program>` (for example `⠿ npm`) while something runs in the foreground. They never count as needing you.
+
+`sessions ls` prints the same states as plain text, with the kind in its own column.
 
 ## Commands
 
 ```
 sessions                         open the list
-sessions new <name> [--dir D] [--prompt P] [--attach]
+sessions new <name> [--kind K] [--dir D] [--prompt P] [--attach]
 sessions ls                      list sessions and their status
 sessions attach <name>           attach (starts it first if needed)
 sessions restore [--wait-network]
@@ -142,7 +155,7 @@ For each running session, in parallel, `sleep`:
 3. waits up to 5 minutes for Claude to finish with a non-empty notes file;
 4. sends `/exit`, closing the tmux session if Claude hasn't exited after 10 s.
 
-Notes are written to `~/.local/state/sessions/handoffs/<session-id>/<timestamp>.md`. The last 5 per session are kept. The `permissions` in the generated hooks file let Claude write there without asking.
+Notes are written to `~/.local/state/sessions/handoffs/<session-id>/<timestamp>.md`. The last 5 per session are kept. The `permissions` in the generated hooks file let Claude write there without asking; Codex gets the folder as an extra writable root. Codex sessions sleep and wake the same way. Shell sessions are skipped by sleep and keep running.
 
 On **wake** (`s` on the tab, `sessions wake`, or at boot) each session starts a **new conversation** whose first message points at its notes:
 
@@ -177,17 +190,17 @@ Run `sessions install` again after moving the `sessions` binary.
 
 | Path | What |
 |---|---|
-| `~/.config/sessions/sessions.json` | saved sessions: name, folder, conversation id, sleep info |
+| `~/.config/sessions/sessions.json` | saved sessions: name, kind, folder, conversation id, sleep info (0.3.0's format can't be read by 0.2.x) |
 | `~/.config/sessions/tmux.conf` | config for the `tmux -L sessions` server (regenerated) |
 | `~/.config/sessions/claude-hooks.json` | hooks and permissions passed to Claude with `--settings` (regenerated) |
-| `~/.config/sessions/claude-path` | remembered path of `claude` |
+| `~/.config/sessions/claude-path`, `codex-path` | remembered paths of `claude` and `codex` |
 | `~/.local/state/sessions/status/<id>.json` | live status per session |
 | `~/.local/state/sessions/handoffs/<id>/` | hand-off notes |
 | `~/.local/state/sessions/hook.log` | errors from the status hooks |
 
 `XDG_CONFIG_HOME` and `XDG_STATE_HOME` are honoured. Writes are atomic, and `sessions.json` is updated under a file lock, so several `sessions` processes can run at once.
 
-Your own `~/.claude/settings.json`, your tmux server and your tmux config are never modified.
+Your own `~/.claude/settings.json`, `~/.codex`, your tmux server and your tmux config are never modified.
 
 ## Environment variables
 
@@ -195,6 +208,7 @@ Your own `~/.claude/settings.json`, your tmux server and your tmux config are ne
 |---|---|
 | `SESSIONS_TMUX_SOCKET` | tmux socket name instead of `sessions` (handy for a second, separate set of sessions) |
 | `SESSIONS_CLAUDE_BIN` | path of the `claude` binary to run |
+| `SESSIONS_CODEX_BIN` | path of the `codex` binary to run |
 | `SESSIONS_START_GRACE_MS` | how long a start waits to confirm Claude came up (default 5000) |
 | `COLORTERM` | `truecolor` or `24bit` enables 24-bit colour; otherwise the 256-colour palette is used |
 | `SESSIONS_ID` | set by `sessions` inside each session for its hooks; don't set it yourself |

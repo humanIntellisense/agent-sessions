@@ -82,6 +82,11 @@ fn spawn(ctx: &Ctx, rec: &SessionRecord, launch: &Launch) -> Result<()> {
         bail!("folder {} no longer exists", rec.dir.display());
     }
     let argv = launch_argv(ctx, rec, launch)?;
+    if rec.kind == Kind::Codex {
+        // Codex's sandbox fails to start if a writable root is missing.
+        let root = ctx.paths.handoffs_root();
+        std::fs::create_dir_all(&root).with_context(|| format!("creating {}", root.display()))?;
+    }
     let mut env = vec![
         ("SESSIONS_ID".to_string(), rec.id.clone()),
         ("SESSIONS_TMUX_SOCKET".to_string(), ctx.tmux.socket.clone()),

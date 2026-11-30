@@ -2,7 +2,7 @@
 
 # agent-sessions
 
-**Run a fleet of Claude Code sessions on one machine. Check on them from your phone over SSH.**
+**Run a fleet of Claude Code, Codex and shell sessions on one machine. Check on them from your phone over SSH.**
 Keyboard only. Survives reboots. Puts sessions to sleep with hand-off notes and wakes them with a clean context.
 
 [![CI](https://github.com/humanIntellisense/agent-sessions/actions/workflows/ci.yml/badge.svg)](https://github.com/humanIntellisense/agent-sessions/actions/workflows/ci.yml)
@@ -27,6 +27,7 @@ You start Claude Code on a server in `screen` or `tmux`, give it a task, detach,
 - **Attach in one key, detach with Ctrl+Q.** Each session is Claude Code in its own tmux session. Your own tmux setup is untouched.
 - **Remote Control on.** Every session also shows up by name in the Claude mobile and web apps.
 - **Back after a reboot.** Sessions restart at boot and resume the same conversation, before anyone logs in.
+- **Claude Code, Codex or a plain shell.** Each session runs one of the three. Codex sessions get the same live status, resume and sleep/wake; shell sessions show `✓ idle` or the program running in them.
 - **Sleep and wake.** `sessions sleep` pauses every session, has each write hand-off notes, and closes it. On wake, each starts a fresh conversation from its notes. The ones that were mid-task carry on; the others wait for you.
 
 <table>
@@ -84,12 +85,14 @@ sessions install
 sessions                 # open the list
 ```
 
-Press `n`, pick a folder, give the session a name and (optionally) a first task. Claude starts in that folder. Press `Enter` to attach, talk to Claude, and press **Ctrl+Q** to come back to the list. Press `q` to close the list; the sessions keep running.
+Press `n`, pick what to run (`c` Claude Code, `x` Codex, `s` shell; your last pick is preselected), pick a folder, give the session a name and (optionally) a first task. It starts in that folder. Press `Enter` to attach, talk to Claude, and press **Ctrl+Q** to come back to the list. Press `q` to close the list; the sessions keep running.
 
 From a script or another shell:
 
 ```sh
 sessions new api --dir ~/dev/api --prompt "Run the tests and fix what fails"
+sessions new review --kind codex --dir ~/dev/api --prompt "Review the last commit"
+sessions new logs --kind shell --dir /var/log
 sessions ls
 sessions attach api
 ```
@@ -120,6 +123,18 @@ sessions wake             # all asleep sessions;  or: sessions wake api
 
 Sleep interrupts work in progress, asks each session to write hand-off notes (goal, what is done, what was in progress, next steps, open questions, relevant files), waits for the file, and closes Claude. Wake starts each session with an empty context and a first message pointing at its notes. Handy before a reboot, a long weekend, or when contexts have grown large. The token count on each tab tells you which ones are getting there.
 
+## Session kinds
+
+| | Claude Code | Codex | shell |
+|---|---|---|---|
+| Marker in the list | — | `cx` | `$` |
+| Live status | Claude hooks | Codex hooks | the program running in it |
+| After a reboot | resumes the conversation | resumes the conversation | a fresh shell in the folder |
+| Sleep and wake | yes | yes | skipped (stays running) |
+| Context size, Remote Control | yes | no | no |
+
+Codex sessions need the [Codex CLI](https://github.com/openai/codex) installed and signed in; without it the option is greyed out. Its hooks are passed on the command line for the sessions `sessions` starts, so `~/.codex` is never edited. Note that this uses `--dangerously-bypass-hook-trust`, which also runs any other Codex hooks you have configured without asking you to trust them.
+
 ## How it works
 
 ```
@@ -130,7 +145,8 @@ Sleep interrupts work in progress, asks each session to write hand-off notes (go
 
 - Sessions live on a **dedicated tmux server** (`tmux -L sessions`) with its own config, so your tmux, keys and themes are left alone.
 - Claude is started with `--settings` pointing at a generated hooks file. The hooks call `sessions hook …`, which writes one small status file per session. Your `~/.claude/settings.json` is never touched.
-- Saved sessions are a JSON file. At boot, `sessions restore` starts every saved session with `claude --resume <id>`, so the conversation continues.
+- Codex is started with its hooks given as `-c` overrides; they call the same `sessions hook …`. Shell sessions have no hooks: their status is the foreground program tmux reports.
+- Saved sessions are a JSON file. At boot, `sessions restore` starts every saved session with `claude --resume <id>` or `codex resume <id>`, so the conversation continues. (From 0.3.0 the file records each session's kind; older versions of `sessions` cannot read it.)
 
 The [manual](docs/MANUAL.md) covers every command, the files on disk, autostart on each platform, environment variables and troubleshooting.
 
@@ -142,7 +158,7 @@ The [manual](docs/MANUAL.md) covers every command, the files on disk, autostart 
 
 **Does it cost extra tokens?** No. `sessions` only reads Claude's own status hooks and the size of each conversation. The only prompts it sends are the hand-off request on sleep and the "read your notes" message on wake.
 
-**Can I still use `claude` directly?** Of course. Only the sessions you create with `sessions` are managed; everything else is untouched.
+**Can I still use `claude` or `codex` directly?** Of course. Only the sessions you create with `sessions` are managed; everything else is untouched.
 
 **Windows?** Not natively (it needs tmux). Inside WSL it behaves like Linux.
 

@@ -45,6 +45,8 @@ pub fn effective_state(rec: &SessionRecord, status: Option<&Status>, running: bo
         return if rec.sleep.is_some() { State::Asleep } else { State::Stopped };
     }
     match status.map(|s| s.state) {
+        // Codex fires its first hook only with the first prompt: until then it waits at its prompt
+        None if rec.kind == Kind::Codex => State::Done,
         // a running session whose status file still says stopped/asleep has just been started
         None | Some(State::Stopped) | Some(State::Asleep) => State::Working,
         Some(s) => s,
