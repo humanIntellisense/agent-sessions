@@ -71,36 +71,47 @@ pub fn expand_tilde(input: &str, home: &Path) -> PathBuf {
     }
 }
 
-/// Complete a folder path: unique match → "…/name/", several → their longest common prefix.
-/// Hidden folders only when the typed part starts with '.'. None when nothing would change.
-pub fn complete_path(input: &str, home: &Path) -> Option<String> {
+/// What Tab does in a folder path.
+#[derive(Debug, Clone, PartialEq, Default)]
+pub struct Completion {
+    /// New input text, when completion moves it forward.
+    pub text: Option<String>,
+    /// Matching folder names, when more than one matches (shown as a list to pick from).
+    pub candidates: Vec<String>,
+}
+
+/// Complete a folder path, ignoring case: a unique match → "…/Name/" (in the folder's own
+/// spelling); several → their longest common prefix, plus the list of them. Hidden folders only
+/// when the typed part starts with '.'. Tab right after a '/' lists every folder there.
+pub fn complete_path(input: &str, home: &Path) -> Completion {
     let expanded = expand_tilde(input, home).display().to_string();
     let (parent, prefix) = match expanded.rfind('/') {
         Some(i) => (&expanded[..=i], &expanded[i + 1..]),
         None => ("./", expanded.as_str()),
     };
-    let mut matches: Vec<String> = std::fs::read_dir(parent)
-        .ok()?
+    let wanted = prefix.to_lowercase();
+    let Ok(entries) = std::fs::read_dir(parent) else { return Completion::default() };
+    let mut matches: Vec<String> = entries
         .filter_map(|e| e.ok())
         .filter(|e| e.path().is_dir())
         .map(|e| e.file_name().to_string_lossy().into_owned())
-        .filter(|n| n.starts_with(prefix) && (prefix.starts_with('.') || !n.starts_with('.')))
+        .filter(|n| n.to_lowercase().starts_with(&wanted) && (prefix.starts_with('.') || !n.starts_with('.')))
         .collect();
-    matches.sort();
+    matches.sort_by_key(|n| (n.to_lowercase(), n.clone()));
     let base = if expanded.contains('/') { parent } else { "" };
     match matches.as_slice() {
-        [] => None,
-        [one] => Some(format!("{base}{one}/")),
+        [] => Completion::default(),
+        [one] => Completion { text: Some(format!("{base}{one}/")), candidates: vec![] },
         many => {
-            let first = &many[0];
-            let lcp_len = first
-                .char_indices()
-                .map(|(i, c)| i + c.len_utf8())
-                .take_while(|&end| many.iter().all(|m| m.starts_with(&first[..end])))
-                .last()
-                .unwrap_or(0);
-            let lcp = &first[..lcp_len];
-            (lcp.len() > prefix.len()).then(|| format!("{base}{lcp}"))
+            // longest prefix (in characters) the matches share, ignoring case
+            let first: Vec<char> = many[0].chars().collect();
+            let shared = |i: usize| {
+                many.iter().all(|m| m.chars().nth(i).is_some_and(|c| c.to_lowercase().eq(first[i].to_lowercase())))
+            };
+            let lcp_len = (0..first.len()).take_while(|&i| shared(i)).count();
+            let text = (lcp_len > prefix.chars().count())
+                .then(|| format!("{base}{}", first[..lcp_len].iter().collect::<String>()));
+            Completion { text, candidates: matches }
         }
     }
 }

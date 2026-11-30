@@ -21,7 +21,17 @@ pub struct Origin {
 #[derive(Debug, Clone, PartialEq)]
 pub enum NewFlow {
     Type { highlighted: Kind, origin: Origin, recent: Vec<PathBuf> },
-    Folder { origin: Origin, kind: Kind, input: LineInput, highlighted: usize, recent: Vec<PathBuf>, error: Option<String> },
+    Folder {
+        origin: Origin,
+        kind: Kind,
+        input: LineInput,
+        highlighted: usize,
+        recent: Vec<PathBuf>,
+        error: Option<String>,
+        /// Folders matching the typed path after Tab; picked one (↑/↓) is filled in by Enter.
+        candidates: Vec<String>,
+        picked: Option<usize>,
+    },
     Name { origin: Origin, kind: Kind, dir: PathBuf, input: LineInput, error: Option<String>, recent: Vec<PathBuf> },
     Prompt { origin: Origin, kind: Kind, dir: PathBuf, name: String, input: LineInput, recent: Vec<PathBuf> },
     Created { name: String },
@@ -95,7 +105,7 @@ impl NewFlow {
 
     fn to_folder(origin: Origin, kind: Kind, recent: Vec<PathBuf>) -> NewFlow {
         let input = if recent.is_empty() { LineInput::new(&origin.cwd.display().to_string()) } else { LineInput::default() };
-        NewFlow::Folder { origin, kind, input, highlighted: 0, recent, error: None }
+        NewFlow::Folder { origin, kind, input, highlighted: 0, recent, error: None, candidates: vec![], picked: None }
     }
 
     fn to_name(origin: Origin, kind: Kind, dir: PathBuf, names: &[String], recent: Vec<PathBuf>) -> NewFlow {
@@ -134,51 +144,75 @@ impl NewFlow {
                 }
                 (NewFlow::Type { highlighted, origin, recent }, FlowResult::Continue)
             }
-            NewFlow::Folder { origin, kind, mut input, mut highlighted, recent, mut error } => match key.code {
-                KeyCode::Esc => (NewFlow::Type { highlighted: kind, origin, recent }, FlowResult::Continue),
-                KeyCode::Up => {
-                    highlighted = highlighted.saturating_sub(1);
-                    (NewFlow::Folder { origin, kind, input, highlighted, recent, error }, FlowResult::Continue)
-                }
-                KeyCode::Down => {
-                    if highlighted + 1 < recent.len() {
-                        highlighted += 1;
+            NewFlow::Folder { origin, kind, mut input, mut highlighted, recent, mut error, mut candidates, mut picked } => {
+                let mut next_dir: Option<PathBuf> = None;
+                match key.code {
+                    KeyCode::Esc if !candidates.is_empty() => {
+                        candidates.clear();
+                        picked = None;
                     }
-                    (NewFlow::Folder { origin, kind, input, highlighted, recent, error }, FlowResult::Continue)
-                }
-                KeyCode::Char(c @ '1'..='9') if input.text.is_empty() && (c as usize - '1' as usize) < recent.len() => {
-                    let dir = recent[c as usize - '1' as usize].clone();
-                    (NewFlow::to_name(origin, kind, dir, names, recent), FlowResult::Continue)
-                }
-                KeyCode::Tab => {
-                    if let Some(done) = complete_path(&input.text, &home()) {
-                        input.set(&done);
+                    KeyCode::Esc => {
+                        *self = NewFlow::Type { highlighted: kind, origin, recent };
+                        return FlowResult::Continue;
                     }
-                    (NewFlow::Folder { origin, kind, input, highlighted, recent, error: None }, FlowResult::Continue)
-                }
-                KeyCode::Enter => {
-                    let dir = if input.text.trim().is_empty() {
-                        recent.get(highlighted).cloned()
-                    } else {
-                        Some(expand_tilde(input.text.trim(), &home()))
-                    };
-                    match dir.map(|d| d.canonicalize().unwrap_or(d)) {
-                        Some(d) if d.is_dir() => (NewFlow::to_name(origin, kind, d, names, recent), FlowResult::Continue),
-                        Some(d) => {
-                            error = Some(format!("{} is not a folder", d.display()));
-                            (NewFlow::Folder { origin, kind, input, highlighted, recent, error }, FlowResult::Continue)
-                        }
-                        None => {
-                            error = Some("type a folder path".into());
-                            (NewFlow::Folder { origin, kind, input, highlighted, recent, error }, FlowResult::Continue)
+                    // with a candidate list showing, ↑/↓ move through it
+                    KeyCode::Up if !candidates.is_empty() => picked = picked.map(|p| p.saturating_sub(1)),
+                    KeyCode::Down if !candidates.is_empty() => {
+                        picked = Some(picked.map_or(0, |p| (p + 1).min(candidates.len() - 1)));
+                    }
+                    KeyCode::Up => highlighted = highlighted.saturating_sub(1),
+                    KeyCode::Down => {
+                        if highlighted + 1 < recent.len() {
+                            highlighted += 1;
                         }
                     }
+                    KeyCode::Char(c @ '1'..='9') if input.text.is_empty() && (c as usize - '1' as usize) < recent.len() => {
+                        next_dir = Some(recent[c as usize - '1' as usize].clone());
+                    }
+                    KeyCode::Tab => {
+                        let done = complete_path(&input.text, &home());
+                        if let Some(text) = done.text {
+                            input.set(&text);
+                        }
+                        candidates = done.candidates;
+                        picked = None;
+                        error = None;
+                    }
+                    KeyCode::Enter if picked.is_some() => {
+                        let name = &candidates[picked.unwrap_or(0)];
+                        let text = &input.text;
+                        let parent = text.rfind('/').map_or("", |i| &text[..=i]);
+                        input.set(&format!("{parent}{name}/"));
+                        candidates.clear();
+                        picked = None;
+                    }
+                    KeyCode::Enter => {
+                        let dir = if input.text.trim().is_empty() {
+                            recent.get(highlighted).cloned()
+                        } else {
+                            Some(expand_tilde(input.text.trim(), &home()))
+                        };
+                        match dir.map(|d| d.canonicalize().unwrap_or(d)) {
+                            Some(d) if d.is_dir() => next_dir = Some(d),
+                            Some(d) => error = Some(format!("{} is not a folder", d.display())),
+                            None => error = Some("type a folder path".into()),
+                        }
+                    }
+                    _ => {
+                        input.handle_key(key);
+                        error = None;
+                        candidates.clear();
+                        picked = None;
+                    }
                 }
-                _ => {
-                    input.handle_key(key);
-                    (NewFlow::Folder { origin, kind, input, highlighted, recent, error: None }, FlowResult::Continue)
+                match next_dir {
+                    Some(d) => (NewFlow::to_name(origin, kind, d, names, recent), FlowResult::Continue),
+                    None => (
+                        NewFlow::Folder { origin, kind, input, highlighted, recent, error, candidates, picked },
+                        FlowResult::Continue,
+                    ),
                 }
-            },
+            }
             NewFlow::Name { origin, kind, dir, mut input, recent, .. } => match key.code {
                 KeyCode::Esc => {
                     let back = NewFlow::Folder {
@@ -188,6 +222,8 @@ impl NewFlow {
                         highlighted: 0,
                         recent,
                         error: None,
+                        candidates: vec![],
+                        picked: None,
                     };
                     (back, FlowResult::Continue)
                 }
@@ -254,13 +290,36 @@ impl NewFlow {
                 lines.push(Line::from(""));
                 lines.push(Line::styled(t(" ↑/↓ or c/x/s · Enter next · Esc cancel"), hint));
             }
-            NewFlow::Folder { origin: _, kind, input, highlighted, recent, error } => {
+            NewFlow::Folder { kind, input, highlighted, recent, error, candidates, picked, .. } => {
                 lines.push(Line::styled(t(&format!(" new session · {} folder (2/{})", kind.label(), steps(*kind))), bold));
                 lines.push(Line::from(t(&format!(" path: {}", input.display()))));
                 if let Some(e) = error {
                     lines.push(Line::styled(t(&format!(" {e}")), err));
                 }
                 let home = home();
+                if !candidates.is_empty() {
+                    // keep the list short on a phone: a window around the picked one
+                    const SHOWN: usize = 8;
+                    let first = picked.map_or(0, |p| p.saturating_sub(SHOWN - 1));
+                    for (i, c) in candidates.iter().enumerate().skip(first).take(SHOWN) {
+                        let style = if Some(i) == *picked {
+                            Style::default().add_modifier(Modifier::REVERSED)
+                        } else {
+                            Style::default()
+                        };
+                        lines.push(Line::styled(t(&format!("  {c}/")), style));
+                    }
+                    let more = candidates.len().saturating_sub(first + SHOWN);
+                    if more > 0 {
+                        lines.push(Line::styled(t(&format!("  … {more} more, type to narrow")), hint));
+                    }
+                    lines.push(Line::from(""));
+                    lines.push(Line::styled(t(" ↑/↓ pick · Enter fill in · Tab completes"), hint));
+                    lines.push(Line::styled(t(" Esc hide list"), hint));
+                    f.render_widget(Clear, area);
+                    f.render_widget(Paragraph::new(lines), area);
+                    return;
+                }
                 for (i, d) in recent.iter().enumerate().take(9) {
                     let l = t(&format!("  {} {}", i + 1, shorten_dir(d, &home)));
                     let style = if i == *highlighted && input.text.is_empty() {

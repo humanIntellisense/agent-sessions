@@ -67,13 +67,92 @@ fn complete_path_unique_and_common_prefix() {
     }
     std::fs::write(root.join("bfile"), "").unwrap();
     let r = root.display().to_string();
-    assert_eq!(complete_path(&format!("{r}/b"), Path::new("/")), Some(format!("{r}/beta/")));
-    assert_eq!(complete_path(&format!("{r}/al"), Path::new("/")), Some(format!("{r}/alp")));
-    assert_eq!(complete_path(&format!("{r}/alp"), Path::new("/")), None);
-    assert_eq!(complete_path(&format!("{r}/zz"), Path::new("/")), None);
-    assert_eq!(complete_path(&format!("{r}/.h"), Path::new("/")), Some(format!("{r}/.hidden/")));
+    let text = |i: &str, h: &Path| complete_path(i, h).text;
+    assert_eq!(text(&format!("{r}/b"), Path::new("/")), Some(format!("{r}/beta/")));
+    assert_eq!(text(&format!("{r}/al"), Path::new("/")), Some(format!("{r}/alp")));
+    assert_eq!(text(&format!("{r}/alp"), Path::new("/")), None);
+    assert_eq!(text(&format!("{r}/zz"), Path::new("/")), None);
+    assert_eq!(text(&format!("{r}/.h"), Path::new("/")), Some(format!("{r}/.hidden/")));
     // ~ expands to home
-    assert_eq!(complete_path("~/be", &root), Some(format!("{r}/beta/")));
+    assert_eq!(text("~/be", &root), Some(format!("{r}/beta/")));
+}
+
+#[test]
+fn complete_path_ignores_case() {
+    let d = tempfile::tempdir().unwrap();
+    let root = d.path().canonicalize().unwrap();
+    for n in ["Documents", "Downloads", "docs"] {
+        std::fs::create_dir(root.join(n)).unwrap();
+    }
+    let r = root.display().to_string();
+    let c = complete_path(&format!("{r}/docu"), Path::new("/"));
+    assert_eq!(c.text, Some(format!("{r}/Documents/")), "takes the folder's own spelling");
+    let c = complete_path(&format!("{r}/DO"), Path::new("/"));
+    assert_eq!(c.candidates, ["docs", "Documents", "Downloads"]);
+    assert_eq!(c.text, None, "no longer common prefix than what was typed");
+    let c = complete_path(&format!("{r}/dow"), Path::new("/"));
+    assert_eq!(c.text, Some(format!("{r}/Downloads/")));
+}
+
+#[test]
+fn complete_path_lists_all_after_slash() {
+    let d = tempfile::tempdir().unwrap();
+    let root = d.path().canonicalize().unwrap();
+    for n in ["b", "a", ".git"] {
+        std::fs::create_dir(root.join(n)).unwrap();
+    }
+    std::fs::write(root.join("file"), "").unwrap();
+    let c = complete_path(&format!("{}/", root.display()), Path::new("/"));
+    assert_eq!(c.text, None);
+    assert_eq!(c.candidates, ["a", "b"], "folders only, hidden ones left out");
+}
+
+#[test]
+fn folder_tab_shows_candidates_and_arrows_pick_one() {
+    let d = tempfile::tempdir().unwrap();
+    let root = d.path().canonicalize().unwrap();
+    for n in ["one", "two"] {
+        std::fs::create_dir(root.join(n)).unwrap();
+    }
+    let mut f = start(&[], &root);
+    clear(&mut f);
+    typ(&mut f, &format!("{}/", root.display()), &[]);
+    f.on_key(code(KeyCode::Tab), &[]);
+    match &f {
+        NewFlow::Folder { candidates, .. } => assert_eq!(candidates, &["one", "two"]),
+        other => panic!("{other:?}"),
+    }
+    f.on_key(code(KeyCode::Down), &[]);
+    f.on_key(code(KeyCode::Down), &[]);
+    // Enter on a highlighted candidate fills it in and stays on the folder step
+    assert_eq!(f.on_key(code(KeyCode::Enter), &[]), FlowResult::Continue);
+    match &f {
+        NewFlow::Folder { input, candidates, .. } => {
+            assert_eq!(input.text, format!("{}/two/", root.display()));
+            assert!(candidates.is_empty());
+        }
+        other => panic!("{other:?}"),
+    }
+    // typing hides the list again
+    f.on_key(code(KeyCode::Tab), &[]);
+    f.on_key(key('x'), &[]);
+    assert!(matches!(&f, NewFlow::Folder { candidates, .. } if candidates.is_empty()));
+}
+
+#[test]
+fn folder_candidates_render() {
+    let d = tempfile::tempdir().unwrap();
+    let root = d.path().canonicalize().unwrap();
+    for n in ["Alpha", "beta"] {
+        std::fs::create_dir(root.join(n)).unwrap();
+    }
+    let mut app = App::new(vec![], root.clone());
+    app.on_key(key('n'));
+    app.on_key(code(KeyCode::Enter));
+    app.on_key(key('/'));
+    app.on_key(code(KeyCode::Tab));
+    let s = screen(&app, 45, 14);
+    assert!(s.contains("Alpha") && s.contains("beta"), "{s}");
 }
 
 #[test]
