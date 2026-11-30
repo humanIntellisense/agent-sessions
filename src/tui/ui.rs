@@ -51,8 +51,8 @@ pub fn truncate(s: &str, w: usize) -> String {
 pub mod theme {
     use ratatui::style::Color;
     pub const BG: Color = Color::Rgb(0x1e, 0x1e, 0x2e);
-    /// dark blue-grey; with 256 colours it becomes entry 235 (see tui::colors)
-    pub const SEL: Color = Color::Rgb(0x1a, 0x1a, 0x3a);
+    /// a little lighter than the background; with 256 colours it becomes entry 235 (see tui::colors)
+    pub const SEL: Color = Color::Rgb(0x2a, 0x2b, 0x3c);
     pub const TEXT: Color = Color::Rgb(0xcd, 0xd6, 0xf4);
     pub const GREEN: Color = Color::Rgb(0xa6, 0xe3, 0xa1);
     pub const PURPLE: Color = Color::Rgb(0xcb, 0xa6, 0xf7);

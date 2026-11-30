@@ -6,8 +6,8 @@
 use super::ui::theme;
 use ratatui::buffer::Buffer;
 
-/// #262626: the selection colour rounds to the background's grey (234), so it gets the next
-/// grey up, dark but still distinct from the background.
+/// #262626: the selection colour may round to the background's grey (234), so it gets the next
+/// grey up: a little lighter than the background.
 const SEL_256: u8 = 235;
 use ratatui::style::Color;
 
@@ -91,6 +91,21 @@ mod tests {
         // the dark theme background lands on a dark grey, not a colour
         let bg = to_256(0x1e, 0x1e, 0x2e);
         assert!((232..=236).contains(&bg) || bg == 17 || bg == 16, "got {bg}");
+    }
+
+    #[test]
+    fn selected_row_is_a_little_lighter_than_background() {
+        let (Color::Rgb(br, bg, bb), Color::Rgb(sr, sg, sb)) = (theme::BG, theme::SEL) else { panic!("rgb theme") };
+        for (b, s) in [(br, sr), (bg, sg), (bb, sb)] {
+            assert!(s > b && s - b <= 16, "each channel a little lighter: {b} -> {s}");
+        }
+        // 256 colours: greys 232..=255 get lighter as the index grows
+        let (Color::Indexed(b256), Color::Indexed(s256)) =
+            (convert(theme::BG, Depth::Ansi256), convert(theme::SEL, Depth::Ansi256))
+        else {
+            panic!("indexed")
+        };
+        assert!(s256 > b256, "{b256} -> {s256}");
     }
 
     #[test]
