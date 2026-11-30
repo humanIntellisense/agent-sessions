@@ -205,3 +205,30 @@ say "Claude Code, Codex and shell sessions".
 - `--dangerously-bypass-hook-trust` also bypasses trust for any *other* enabled hooks the user
   has configured in Codex for that run. The user currently has none (`~/.codex/hooks.json`
   absent). Mention in the MANUAL.
+
+## Spike findings (2026-11-30, Codex CLI 0.172.0)
+
+Verified against real Codex in tmux:
+
+- **Hooks via `-c` work.** `codex --dangerously-bypass-hook-trust -c features.hooks=true -c 'hooks.<Event>=[{hooks=[{type="command",command="<cmd>"}]}]'`
+  (tool events: `[{matcher="*",hooks=[…]}]`). No trust prompt, nothing written to `~/.codex`. Codex shows a
+  startup warning "Running without the shared background server: command-line configuration overrides … requires
+  embedded mode" — harmless.
+- Every hook's stdin JSON has `session_id`, `transcript_path`, `cwd`, `hook_event_name`. Events seen:
+  SessionStart (`source: "startup"`), UserPromptSubmit, PreToolUse, PostToolUse, PermissionRequest, Stop,
+  SessionEnd, **Interrupt** (Esc mid-turn; no Stop follows).
+- **PermissionRequest** stdin: `"tool_name":"Bash","tool_input":{"command":"curl …","description":"Do you want to allow this curl command to access example.com?"}`.
+  Declining with Esc fires no Stop and no Interrupt → status would stay "waiting" until the next prompt.
+- **Resume:** `codex resume <session_id> <same -c flags>` restores the conversation; SessionStart fires again with
+  the same `session_id`.
+- **`--add-dir` is fatal in untrusted folders** ("Ignoring --add-dir … because the effective permissions do not
+  allow additional writable roots" and Codex exits). Use `-c 'sandbox_workspace_write.writable_roots=["<handoffs root>"]'`
+  instead: verified Codex wrote a file under `~/.local/state/sessions/` with it.
+- **Untrusted folder start screen:** `Trust this folder? Codex can read, edit, and run files here` with
+  `1. Trust and continue`. A `-c projects."<dir>".trust_level="trusted"` override is ignored.
+- Typing a prompt with `send-keys -l` then `Enter` sometimes needs a second Enter (seen once).
+
+**Changes to the design from these findings** (builder's rulings, see plan ledger):
+- Codex launch uses `writable_roots` via `-c`, not `--add-dir`.
+- `Interrupt` → done; `PermissionRequest` message = `tool_input.description` when present, else
+  `needs permission: <tool_name>`.
