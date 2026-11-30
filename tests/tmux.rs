@@ -125,3 +125,21 @@ fn send_literal_and_capture_pane() {
         .unwrap_or_default()
         .contains("pasted line")));
 }
+
+#[test]
+fn pane_commands_reports_foreground() {
+    let t = TestEnv::new();
+    let sh = vec!["sleep".to_string(), "30".to_string()];
+    t.tmux.new_session("a", t.root.path(), &[], &sh).unwrap();
+    // right after spawning, tmux itself is briefly the foreground command
+    let ok = TestEnv::wait_until(Duration::from_secs(3), || {
+        t.tmux.pane_commands().unwrap().get("a").map(String::as_str) == Some("sleep")
+    });
+    assert!(ok, "{:?}", t.tmux.pane_commands().unwrap());
+}
+
+#[test]
+fn pane_commands_without_server_is_empty() {
+    let t = TestEnv::new();
+    assert!(t.tmux.pane_commands().unwrap().is_empty());
+}

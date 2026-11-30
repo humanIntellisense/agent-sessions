@@ -206,6 +206,7 @@ fn rename_flow_emits_action() {
     let mut app = App::new(vec![], PathBuf::from("/"));
     let row = |n: &str| Row {
         name: n.into(),
+        kind: Default::default(),
         dir_short: "~".into(),
         state: State::Done,
         message: None,

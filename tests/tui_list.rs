@@ -12,6 +12,7 @@ use std::path::PathBuf;
 fn row(name: &str, state: State) -> Row {
     Row {
         name: name.into(),
+        kind: Default::default(),
         dir_short: format!("~/{name}"),
         state,
         message: (state == State::Waiting).then(|| "Allow bash: systemctl restart nginx?".to_string()),

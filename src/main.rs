@@ -107,7 +107,8 @@ fn run(cmd: Option<Cmd>) -> Result<i32> {
         Some(Cmd::Ls) => {
             let (rows, _) = ops::load_rows(&ctx)?;
             for r in &rows {
-                let mut line = format!("{} {:<20} {:<8} {}", view::glyph(r.state), r.name, r.state.label(), r.dir_short);
+                let mut line =
+                    format!("{} {:<20} {:<6} {:<8} {}", view::glyph(r.state), r.name, r.kind.label(), r.label(), r.dir_short);
                 for tag in &r.tags {
                     line.push_str(&format!(" · {tag}"));
                 }

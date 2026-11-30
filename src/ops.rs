@@ -326,7 +326,7 @@ pub fn load_rows(ctx: &Ctx) -> Result<(Vec<crate::view::Row>, Store)> {
             // Started but no hook has run yet: Claude may be showing a screen that needs the user.
             None if alive.contains(&r.name) => {
                 let pane = ctx.tmux.capture_pane(&r.name).unwrap_or_default();
-                if let Some(msg) = crate::view::pane_blocker(&pane) {
+                if let Some(msg) = crate::view::pane_blocker(&pane, r.kind) {
                     let st = Status { message: Some(msg), ..Status::new(State::Waiting) };
                     statuses.insert(r.id.clone(), st);
                 }
@@ -335,6 +335,11 @@ pub fn load_rows(ctx: &Ctx) -> Result<(Vec<crate::view::Row>, Store)> {
         }
     }
     let home = std::env::var_os("HOME").map(PathBuf::from).unwrap_or_default();
-    let rows = crate::view::build_rows(&store, &statuses, &alive, Utc::now(), &home);
+    let pane_cmds = if store.sessions.iter().any(|r| r.kind == Kind::Shell) {
+        ctx.tmux.pane_commands().unwrap_or_default()
+    } else {
+        Default::default()
+    };
+    let rows = crate::view::build_rows(&store, &statuses, &alive, &pane_cmds, &ctx.shell, Utc::now(), &home);
     Ok((rows, store))
 }

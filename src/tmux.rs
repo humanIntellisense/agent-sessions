@@ -61,6 +61,21 @@ impl Tmux {
         Ok(String::from_utf8_lossy(&out.stdout).lines().map(str::to_string).collect())
     }
 
+    /// Foreground command of each running session's first pane (e.g. "zsh", "npm").
+    pub fn pane_commands(&self) -> Result<std::collections::HashMap<String, String>> {
+        let out = self.run(&["list-panes", "-a", "-F", "#{session_name}\t#{pane_current_command}"])?;
+        let mut map = std::collections::HashMap::new();
+        if !out.status.success() {
+            return Ok(map); // no server: nothing running
+        }
+        for line in String::from_utf8_lossy(&out.stdout).lines() {
+            if let Some((name, cmd)) = line.split_once('\t') {
+                map.entry(name.to_string()).or_insert_with(|| cmd.to_string());
+            }
+        }
+        Ok(map)
+    }
+
     pub fn has_session(&self, name: &str) -> bool {
         self.list_sessions().map(|s| s.contains(name)).unwrap_or(false)
     }

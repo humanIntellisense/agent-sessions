@@ -77,3 +77,15 @@ fn missing_tmux_prints_hint() {
     assert_eq!(o.status.code(), Some(1));
     assert!(String::from_utf8_lossy(&o.stderr).contains("tmux is required"));
 }
+
+#[test]
+fn ls_shows_kind_column() {
+    let t = TestEnv::new();
+    sessions::ops::create(&t.ctx(), sessions::store::Kind::Shell, "shelly", &t.mkdir("s"), None).unwrap();
+    sessions::ops::create(&t.ctx(), sessions::store::Kind::Claude, "claudy", &t.mkdir("c"), None).unwrap();
+    let out = stdout(&run(&t, &["ls"]));
+    let line = |n: &str| out.lines().find(|l| l.contains(n)).unwrap_or_else(|| panic!("{out}")).to_string();
+    assert!(line("shelly").contains(" shell "), "{out}");
+    assert!(line("shelly").contains("idle"), "{out}");
+    assert!(line("claudy").contains(" claude "), "{out}");
+}

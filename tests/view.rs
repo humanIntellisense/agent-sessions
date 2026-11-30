@@ -1,8 +1,8 @@
 use chrono::{Duration, Utc};
 use sessions::paths::Paths;
 use sessions::status::{read_status, write_status, State, Status};
-use sessions::store::{SessionRecord, SleepInfo, Store};
-use sessions::view::{build_rows, effective_state, format_age, needs_you, shorten_dir};
+use sessions::store::{Kind, SessionRecord, SleepInfo, Store};
+use sessions::view::{build_rows, effective_state, format_age, needs_you, shell_state, shorten_dir};
 use std::collections::{HashMap, HashSet};
 use std::path::{Path, PathBuf};
 
@@ -33,11 +33,12 @@ struct Fx {
     store: Store,
     statuses: HashMap<String, Status>,
     running: HashSet<String>,
+    cmds: HashMap<String, String>,
 }
 
 impl Fx {
     fn new() -> Self {
-        Fx { store: Store::default(), statuses: HashMap::new(), running: HashSet::new() }
+        Fx { store: Store::default(), statuses: HashMap::new(), running: HashSet::new(), cmds: HashMap::new() }
     }
     fn add(&mut self, r: SessionRecord, s: Option<Status>, running: bool) {
         if let Some(s) = s {
@@ -49,7 +50,7 @@ impl Fx {
         self.store.sessions.push(r);
     }
     fn rows(&self) -> Vec<sessions::view::Row> {
-        build_rows(&self.store, &self.statuses, &self.running, Utc::now(), Path::new("/home/u"))
+        build_rows(&self.store, &self.statuses, &self.running, &self.cmds, "/usr/bin/zsh", Utc::now(), Path::new("/home/u"))
     }
 }
 
@@ -159,8 +160,8 @@ fn status_roundtrip_and_corrupt_is_none() {
 fn trust_prompt_detection() {
     use sessions::view::pane_blocker;
     let pane = " Quick safety check: Is this a project you created or one you trust? (Like your\n own code...)\n ❯ No, exit\n   Yes, I trust this folder\n";
-    assert_eq!(pane_blocker(pane).as_deref(), Some("Claude asks whether you trust this folder — attach to answer"));
-    assert_eq!(pane_blocker("❯ hello\n● hi"), None);
+    assert_eq!(pane_blocker(pane, Kind::Claude).as_deref(), Some("Claude asks whether you trust this folder — attach to answer"));
+    assert_eq!(pane_blocker("❯ hello\n● hi", Kind::Claude), None);
 }
 
 fn line(kind: &str, usage: &str) -> String {
@@ -268,4 +269,75 @@ fn context_tokens_reads_only_when_the_file_changes() {
 
     std::fs::remove_file(&p).unwrap();
     assert_eq!(context_tokens(&p), None);
+}
+
+fn kinded(name: &str, kind: Kind) -> SessionRecord {
+    SessionRecord { kind, ..rec(name) }
+}
+
+#[test]
+fn shell_state_cases() {
+    assert_eq!(shell_state("/usr/bin/zsh", "zsh"), (State::Done, None));
+    assert_eq!(shell_state("/usr/bin/zsh", "-zsh"), (State::Done, None));
+    assert_eq!(shell_state("/bin/bash", "npm"), (State::Working, Some("npm".to_string())));
+}
+
+#[test]
+fn shell_rows_from_pane_command() {
+    let mut f = Fx::new();
+    f.add(kinded("idle", Kind::Shell), None, true);
+    f.add(kinded("busy", Kind::Shell), None, true);
+    f.add(kinded("off", Kind::Shell), None, false);
+    f.cmds.insert("idle".into(), "zsh".into());
+    f.cmds.insert("busy".into(), "npm".into());
+    let rows = f.rows();
+    let get = |n: &str| rows.iter().find(|r| r.name == n).unwrap().clone();
+    assert_eq!(get("idle").state, State::Done);
+    assert_eq!(get("idle").label(), "idle");
+    assert_eq!(get("busy").state, State::Working);
+    assert_eq!(get("busy").message.as_deref(), Some("npm"));
+    assert_eq!(get("off").state, State::Stopped);
+    assert_eq!(get("idle").kind, Kind::Shell);
+    assert_eq!(needs_you(&rows), 0, "shells never need you");
+}
+
+#[test]
+fn shell_row_has_no_tokens_or_interrupted() {
+    let mut f = Fx::new();
+    let s = Status { interrupted: true, transcript_path: Some("/nope.jsonl".into()), ..st(State::Waiting, 1) };
+    f.add(kinded("sh", Kind::Shell), Some(s), true);
+    f.cmds.insert("sh".into(), "zsh".into());
+    let r = &f.rows()[0];
+    assert!(r.tags.is_empty(), "{:?}", r.tags);
+    assert_eq!(r.tokens, None);
+    assert_eq!(r.state, State::Done);
+}
+
+#[test]
+fn idle_shell_ranks_below_agents_needing_you() {
+    let mut f = Fx::new();
+    f.add(kinded("sh", Kind::Shell), None, true);
+    f.cmds.insert("sh".into(), "zsh".into());
+    f.add(rec("agent"), Some(st(State::Done, 500)), true);
+    assert_eq!(f.rows()[0].name, "agent");
+}
+
+#[test]
+fn codex_row_has_no_tokens() {
+    let t = tempfile::tempdir().unwrap();
+    let tr = t.path().join("rollout.jsonl");
+    std::fs::write(&tr, line("assistant", r#"{"input_tokens":5,"output_tokens":5}"#)).unwrap();
+    assert_eq!(sessions::view::context_tokens(&tr), Some(10), "fixture is readable");
+    let mut f = Fx::new();
+    let s = Status { transcript_path: Some(tr), ..st(State::Done, 1) };
+    f.add(kinded("cx", Kind::Codex), Some(s), true);
+    assert_eq!(f.rows()[0].tokens, None);
+}
+
+#[test]
+fn codex_pane_blocker() {
+    use sessions::view::pane_blocker;
+    let pane = "  Trust this folder? Codex can read, edit, and run files here\n› 1. Trust and continue";
+    assert!(pane_blocker(pane, Kind::Codex).unwrap().contains("Codex"));
+    assert_eq!(pane_blocker(pane, Kind::Shell), None);
 }
