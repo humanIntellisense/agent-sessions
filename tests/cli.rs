@@ -103,6 +103,15 @@ fn new_kind_shell_cli() {
     assert!(String::from_utf8_lossy(&o.stderr).contains("no first task"));
 }
 
+/// A PATH with tmux's folder and the system folders, but no codex.
+fn tmux_only_path() -> String {
+    let out = Command::new("sh").args(["-c", "command -v tmux"]).output().unwrap();
+    let tmux = std::path::PathBuf::from(String::from_utf8_lossy(&out.stdout).trim());
+    let dir = tmux.parent().unwrap().to_path_buf();
+    assert!(!dir.join("codex").exists(), "codex sits next to tmux in {}", dir.display());
+    format!("{}:/usr/bin:/bin", dir.display())
+}
+
 #[test]
 fn new_kind_codex_without_codex_fails_cleanly() {
     let t = TestEnv::new();
@@ -111,7 +120,8 @@ fn new_kind_codex_without_codex_fails_cleanly() {
         .args(["new", "c1", "--kind", "codex", "--dir", d.to_str().unwrap()])
         .envs(t.env.iter().cloned())
         .env("SESSIONS_CLAUDE_BIN", TestEnv::fake_claude())
-        .env("PATH", "/usr/bin:/bin")
+        // keep tmux reachable (Homebrew puts it in /opt/homebrew/bin) but hide any codex
+        .env("PATH", tmux_only_path())
         .env("HOME", t.root.path())
         .env_remove("SESSIONS_CODEX_BIN")
         .output()
