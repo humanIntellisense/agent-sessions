@@ -30,7 +30,7 @@ pub enum Action {
     Quit,
     Attach(String),
     Start { name: String, mode: StartMode, attach: bool },
-    Create { name: String, dir: PathBuf, prompt: Option<String>, attach: bool },
+    Create { kind: crate::store::Kind, name: String, dir: PathBuf, prompt: Option<String>, attach: bool },
     Delete(String),
     Rename { old: String, new: String },
     /// None = all running sessions.
@@ -48,6 +48,10 @@ pub struct App {
     pub cwd: PathBuf,
     /// A sleep is running in the background; quitting would abandon it half-way.
     pub sleeping: bool,
+    /// Kind offered first by the new-session flow.
+    pub last_kind: crate::store::Kind,
+    /// False when the codex program was not found: Codex is greyed out.
+    pub codex_available: bool,
     quit_armed: bool,
 }
 
@@ -66,6 +70,8 @@ impl App {
             recent_dirs,
             cwd,
             sleeping: false,
+            last_kind: Default::default(),
+            codex_available: true,
             quit_armed: false,
         }
     }
@@ -165,9 +171,9 @@ impl App {
                     self.mode = Mode::New(flow);
                     Action::None
                 }
-                FlowResult::Create { dir, name, prompt } => {
+                FlowResult::Create { kind, dir, name, prompt } => {
                     self.mode = Mode::New(flow);
-                    Action::Create { name, dir, prompt, attach: false }
+                    Action::Create { kind, name, dir, prompt, attach: false }
                 }
                 FlowResult::Attach(name) => Action::Attach(name),
             },
@@ -203,7 +209,9 @@ impl App {
                     return App::open(&r);
                 }
             }
-            KeyCode::Char('n') => self.mode = Mode::New(NewFlow::start(&self.recent_dirs, &self.cwd)),
+            KeyCode::Char('n') => {
+                self.mode = Mode::New(NewFlow::start(&self.recent_dirs, &self.cwd, self.last_kind, self.codex_available))
+            }
             KeyCode::Char('r') => {
                 if let Some(r) = row {
                     self.mode = Mode::Rename { input: LineInput::new(&r.name), old: r.name, error: None };

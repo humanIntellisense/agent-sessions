@@ -89,3 +89,33 @@ fn ls_shows_kind_column() {
     assert!(line("shelly").contains("idle"), "{out}");
     assert!(line("claudy").contains(" claude "), "{out}");
 }
+
+#[test]
+fn new_kind_shell_cli() {
+    let t = TestEnv::new();
+    let d = t.mkdir("s");
+    let o = run(&t, &["new", "s1", "--kind", "shell", "--dir", d.to_str().unwrap()]);
+    assert!(o.status.success(), "{}", String::from_utf8_lossy(&o.stderr));
+    let out = stdout(&run(&t, &["ls"]));
+    assert!(out.lines().any(|l| l.contains("s1") && l.contains(" shell ")), "{out}");
+    let o = run(&t, &["new", "s2", "--kind", "shell", "--prompt", "x", "--dir", d.to_str().unwrap()]);
+    assert!(!o.status.success());
+    assert!(String::from_utf8_lossy(&o.stderr).contains("no first task"));
+}
+
+#[test]
+fn new_kind_codex_without_codex_fails_cleanly() {
+    let t = TestEnv::new();
+    let d = t.mkdir("c");
+    let o = Command::new(env!("CARGO_BIN_EXE_sessions"))
+        .args(["new", "c1", "--kind", "codex", "--dir", d.to_str().unwrap()])
+        .envs(t.env.iter().cloned())
+        .env("SESSIONS_CLAUDE_BIN", TestEnv::fake_claude())
+        .env("PATH", "/usr/bin:/bin")
+        .env("HOME", t.root.path())
+        .env_remove("SESSIONS_CODEX_BIN")
+        .output()
+        .unwrap();
+    assert!(!o.status.success());
+    assert!(String::from_utf8_lossy(&o.stderr).contains("codex not found"), "{}", String::from_utf8_lossy(&o.stderr));
+}

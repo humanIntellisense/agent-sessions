@@ -5,7 +5,7 @@ use sessions::{install, sleep, tmux, view};
 use std::path::PathBuf;
 
 #[derive(Parser)]
-#[command(name = "sessions", version, about = "Keyboard-first manager for Claude Code sessions in tmux")]
+#[command(name = "sessions", version, about = "Keyboard-first manager for Claude Code, Codex and shell sessions in tmux")]
 struct Cli {
     #[command(subcommand)]
     command: Option<Cmd>,
@@ -13,13 +13,16 @@ struct Cli {
 
 #[derive(Subcommand)]
 enum Cmd {
-    /// Create a session and start Claude in it
+    /// Create a session and start Claude, Codex or a shell in it
     New {
         name: String,
+        /// What runs in the session
+        #[arg(long, value_enum, default_value = "claude")]
+        kind: sessions::store::Kind,
         /// Folder to run in (default: current folder)
         #[arg(long)]
         dir: Option<PathBuf>,
-        /// First task for Claude
+        /// First task for the agent (not for shells)
         #[arg(long)]
         prompt: Option<String>,
         /// Attach right after creating
@@ -95,12 +98,12 @@ fn run(cmd: Option<Cmd>) -> Result<i32> {
             sessions::tui::run(ctx)?;
             Ok(0)
         }
-        Some(Cmd::New { name, dir, prompt, attach: then_attach }) => {
+        Some(Cmd::New { name, kind, dir, prompt, attach: then_attach }) => {
             let dir = match dir {
                 Some(d) => d,
                 None => std::env::current_dir()?,
             };
-            ops::create(&ctx, sessions::store::Kind::Claude, &name, &dir, prompt.as_deref())?;
+            ops::create(&ctx, kind, &name, &dir, prompt.as_deref())?;
             println!("started {name}");
             if then_attach { attach(&ctx, &name) } else { Ok(0) }
         }

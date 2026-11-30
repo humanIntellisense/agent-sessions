@@ -23,6 +23,7 @@ fn refresh(ctx: &Ctx, app: &mut App) {
     match ops::load_rows(ctx) {
         Ok((rows, store)) => {
             app.set_rows(rows);
+            app.last_kind = store.last_kind;
             app.recent_dirs = store.recent_dirs.into_iter().filter(|d| d.is_dir()).collect();
         }
         Err(e) => app.flash = Some(format!("{e:#}")),
@@ -59,6 +60,7 @@ fn attach(term: &mut DefaultTerminal, ctx: &Ctx, name: &str) -> Result<()> {
 pub fn run(ctx: Ctx) -> Result<()> {
     let cwd = std::env::current_dir().unwrap_or_default();
     let mut app = App::new(vec![], cwd);
+    app.codex_available = ctx.codex_bin.is_some();
     let mut term = ratatui::init();
     let (tx, rx) = mpsc::channel::<String>();
     refresh(&ctx, &mut app);
@@ -135,9 +137,9 @@ fn perform(
                 Err(e) => app.flash = Some(format!("{name}: {e:#}")),
             }
         }
-        Action::Create { name, dir, prompt, attach: then_attach } => {
+        Action::Create { kind, name, dir, prompt, attach: then_attach } => {
             busy(term, app, format!("starting {name}…"), pv)?;
-            match ops::create(ctx, crate::store::Kind::Claude, &name, &dir, prompt.as_deref()) {
+            match ops::create(ctx, kind, &name, &dir, prompt.as_deref()) {
                 Ok(_) if then_attach => report(app, attach(term, ctx, &name)),
                 Ok(_) => app.flash = Some(format!("{name} started")),
                 Err(e) => {

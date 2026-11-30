@@ -148,3 +148,10 @@ fn codex_hook_flags_cover_all_events() {
     let pre = f.iter().find(|x| x.starts_with("hooks.PreToolUse=")).unwrap();
     assert!(pre.contains(r#"matcher="*""#), "{pre}");
 }
+
+#[test]
+fn install_notes_missing_codex() {
+    use sessions::install::codex_install_note;
+    assert_eq!(codex_install_note(None).as_deref(), Some("Note: codex not found; Codex sessions will be unavailable."));
+    assert!(codex_install_note(Some(Path::new("/x/codex"))).unwrap().contains("/x/codex"));
+}

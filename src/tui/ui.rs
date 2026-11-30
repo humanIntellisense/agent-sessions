@@ -2,6 +2,7 @@
 //! list of tabs; from 100 columns it sits to the right.
 use super::app::{App, Confirm, Mode};
 use crate::status::State;
+use crate::store::Kind;
 use crate::view::{format_tokens, glyph, needs_you, Row};
 use ratatui::layout::{Constraint, Layout, Rect};
 use ratatui::style::{Color, Modifier, Style};
@@ -113,26 +114,38 @@ fn tab_lines(row: &Row, width: usize, selected: bool) -> Vec<Line<'static>> {
     let edge = || if selected { Span::styled(SELECTED_BAR, Style::default().fg(theme::PURPLE)) } else { Span::raw(" ") };
 
     // line 1: " name  ✻ 48k ……… 2m "
-    let tokens = format_tokens(row.tokens);
+    // the token count is Claude-only; other kinds show a dim kind marker before the name
+    let claude = row.kind == Kind::Claude;
+    let tokens = if claude { format!("  ✻ {}", format_tokens(row.tokens)) } else { String::new() };
+    let marker = if claude { String::new() } else { format!("{} ", row.kind.marker()) };
     let age = row.age.clone();
-    let tail = 3 + tokens.chars().count() + 1 + age.chars().count() + 1; // "  ✻ " + tokens + " " + age + " "
-    let name = truncate(&row.name, width.saturating_sub(2 + tail).max(1));
-    let pad1 = width.saturating_sub(1 + name.chars().count() + tail).max(1);
-    let line1 = Line::from(vec![
+    let tail = tokens.chars().count() + age.chars().count() + 1; // "  ✻ 48k" + age + " "
+    let name = truncate(&row.name, width.saturating_sub(2 + marker.chars().count() + tail).max(1));
+    let pad1 = width.saturating_sub(1 + marker.chars().count() + name.chars().count() + tail).max(1);
+    let mut spans = vec![
         edge(),
+        Span::styled(marker, Style::default().fg(theme::GREY)),
         Span::styled(name, Style::default().fg(theme::GREEN).add_modifier(Modifier::BOLD)),
-        Span::raw("  "),
-        Span::styled("✻", Style::default().fg(theme::CLAUDE)),
-        Span::styled(format!(" {tokens}"), Style::default().fg(theme::TEXT)),
-        Span::raw(" ".repeat(pad1)),
-        Span::styled(format!("{age} "), Style::default().fg(theme::GREY)),
-    ])
-    .style(base);
+    ];
+    if claude {
+        spans.push(Span::raw("  "));
+        spans.push(Span::styled("✻", Style::default().fg(theme::CLAUDE)));
+        spans.push(Span::styled(tokens.trim_start_matches("  ✻").to_string(), Style::default().fg(theme::TEXT)));
+    }
+    spans.push(Span::raw(" ".repeat(pad1)));
+    spans.push(Span::styled(format!("{age} "), Style::default().fg(theme::GREY)));
+    let line1 = Line::from(spans).style(base);
 
     // line 2: " ~/dir ……… ● waiting feedback · tag "
     // Priority when space is short: status, then the folder's own name, then tags and errors,
     // then the rest of the path.
-    let status = truncate(&format!("{} {}", status_glyph(row.state), status_label(row.state)), width.saturating_sub(2).max(1));
+    let label = match row.kind {
+        // a shell shows "idle" or the program running in it
+        Kind::Shell if row.state == State::Working => row.message.as_deref().unwrap_or("running"),
+        Kind::Shell if row.state == State::Done => "idle",
+        _ => status_label(row.state),
+    };
+    let status = truncate(&format!("{} {label}", status_glyph(row.state)), width.saturating_sub(2).max(1));
     let avail = width.saturating_sub(2 + status.chars().count() + 2); // edges + a gap of 2
     let dir_min = if avail >= 5 { truncate_left(&row.dir_short, short_dir_len(&row.dir_short).min(avail)).chars().count() } else { 0 };
     let mut extra_room = avail - dir_min;
@@ -227,6 +240,7 @@ const HELP: &[(&str, &str)] = &[
     ("?", "this help"),
     ("q", "quit (sessions keep running)"),
     ("Ctrl+Q", "inside a session: back to the list"),
+    ("marks", "cx = Codex, $ = shell"),
 ];
 
 fn draw_help(f: &mut Frame, area: Rect) {

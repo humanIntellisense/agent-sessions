@@ -239,6 +239,14 @@ fn write_crontab(contents: &str) -> Result<()> {
 }
 
 /// One-time setup. Prints what it did; returns the autostart method chosen.
+/// What `install` says about Codex, which is optional.
+pub fn codex_install_note(found: Option<&Path>) -> Option<String> {
+    Some(match found {
+        Some(p) => format!("Codex: {} (remembered for starts at boot)", p.display()),
+        None => "Note: codex not found; Codex sessions will be unavailable.".to_string(),
+    })
+}
+
 pub fn install(paths: &Paths, bin: &Path) -> Result<Autostart> {
     ensure_generated(paths, bin)?;
     let home = home()?;
@@ -248,6 +256,15 @@ pub fn install(paths: &Paths, bin: &Path) -> Result<Autostart> {
             "Warning: could not find the claude program. Run `sessions install` from a shell where `claude` works, \
              or set SESSIONS_CLAUDE_BIN."
         ),
+    }
+    let codex = crate::agent::find_program(
+        "codex",
+        std::env::var_os("PATH").as_deref(),
+        &home,
+        &paths.program_path_cache("codex"),
+    );
+    if let Some(note) = codex_install_note(codex.as_deref()) {
+        println!("{note}");
     }
     println!("Shell for sessions: {}", crate::agent::login_shell());
     let method = detect_autostart();

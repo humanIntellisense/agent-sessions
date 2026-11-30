@@ -297,6 +297,7 @@ fn help_and_confirm_render() {
     a.on_key(key('?'));
     let all = render(&a, 60, 30, None).join("\n");
     assert!(all.contains("Ctrl+Q"), "{all}");
+    assert!(all.contains("cx = Codex, $ = shell"), "{all}");
     a.on_key(key('x'));
     assert!(matches!(a.mode, Mode::List));
     a.on_key(key('d'));
@@ -381,4 +382,25 @@ fn busy_screen_keeps_the_preview() {
     let all: String = (0..30).map(|y| (0..45).map(|x| buf[(x, y)].symbol().to_string()).collect::<String>() + "\n").collect();
     assert!(all.contains("starting demo…"), "{all}");
     assert!(all.contains("LAST-PREVIEW"), "{all}");
+}
+
+#[test]
+fn tabs_show_kind_markers() {
+    use sessions::store::Kind;
+    let mut a = App::new(vec![], PathBuf::from("/home/u"));
+    let mut cx = row("codexy", State::Done);
+    cx.kind = Kind::Codex;
+    cx.tokens = None;
+    let mut sh = row("shelly", State::Done);
+    sh.kind = Kind::Shell;
+    sh.tokens = None;
+    a.set_rows(vec![row("claudy", State::Done), cx, sh]);
+    let lines = render(&a, 45, 20, None);
+    let all = lines.join("\n");
+    assert!(all.contains("cx codexy"), "{all}");
+    assert!(all.contains("$ shelly"), "{all}");
+    assert!(lines.iter().any(|l| l.contains("idle")), "{all}");
+    let cl = &lines[find(&lines, "claudy")];
+    assert!(!cl.contains("cx claudy") && !cl.contains("$ claudy"), "{cl}");
+    assert!(!lines[find(&lines, "shelly")].contains("✻"), "{all}");
 }
