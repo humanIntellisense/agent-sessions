@@ -9,7 +9,7 @@ pub fn codex_args(bin: &str, hook_flags: &[String], handoffs: &Path, launch: &La
         v.extend(["resume".to_string(), claude_id.clone()]);
     }
     v.extend(hook_flags.iter().cloned());
-    let root = serde_json::to_string(&handoffs.display().to_string()).expect("string serializes");
+    let root = super::toml_string(&handoffs.display().to_string());
     v.extend(["-c".to_string(), format!("sandbox_workspace_write.writable_roots=[{root}]")]);
     if let Launch::New { prompt: Some(p), .. } = launch {
         // A leading space stops a prompt like "--help me" being read as an option.

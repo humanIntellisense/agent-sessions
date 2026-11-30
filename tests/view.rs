@@ -349,3 +349,11 @@ fn codex_without_status_is_ready_not_working() {
     assert_eq!(effective_state(&r, None, true), State::Done);
     assert_eq!(effective_state(&rec("cl"), None, true), State::Working);
 }
+
+#[test]
+fn codex_login_screen_blocks() {
+    use sessions::view::pane_blocker;
+    let pane = "  Welcome to Codex, OpenAI's command-line coding agent\n> 1. Sign in with ChatGPT";
+    let msg = pane_blocker(pane, Kind::Codex).unwrap();
+    assert!(msg.contains("sign in"), "{msg}");
+}

@@ -155,6 +155,9 @@ pub fn pane_blocker(pane: &str, kind: Kind) -> Option<String> {
     match kind {
         Kind::Claude => (pane.contains("trust this folder") || pane.contains("one you trust"))
             .then(|| "Claude asks whether you trust this folder — attach to answer".to_string()),
+        Kind::Codex if pane.contains("Sign in with ChatGPT") || pane.contains("Welcome to Codex") => {
+            Some("Codex needs you to sign in — attach to answer".to_string())
+        }
         Kind::Codex => (pane.contains("Trust this folder?") || pane.contains("Trust and continue"))
             .then(|| "Codex asks whether you trust this folder — attach to answer".to_string()),
         Kind::Shell => None,

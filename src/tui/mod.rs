@@ -57,7 +57,7 @@ fn attach(term: &mut DefaultTerminal, ctx: &Ctx, name: &str) -> Result<()> {
     Ok(())
 }
 
-pub fn run(ctx: Ctx) -> Result<()> {
+pub fn run(mut ctx: Ctx) -> Result<()> {
     let cwd = std::env::current_dir().unwrap_or_default();
     let mut app = App::new(vec![], cwd);
     app.codex_available = ctx.codex_bin.is_some();
@@ -89,6 +89,13 @@ pub fn run(ctx: Ctx) -> Result<()> {
                 app.sleeping = false;
             }
             if last_data.elapsed() >= DATA {
+                // codex may have been installed while the list is open
+                if ctx.codex_bin.is_none() {
+                    let home = std::env::var_os("HOME").map(std::path::PathBuf::from).unwrap_or_default();
+                    let path = std::env::var_os("PATH");
+                    ctx.codex_bin = ops::locate_codex(None, path.as_deref(), &home, &ctx.paths);
+                    app.codex_available = ctx.codex_bin.is_some();
+                }
                 refresh(&ctx, &mut app);
                 last_data = std::time::Instant::now();
                 pv = preview(&ctx, &app);

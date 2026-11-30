@@ -428,3 +428,13 @@ fn codex_restart_clears_stale_working_status() {
     assert_eq!(st.state, State::Done);
     assert!(st.interrupted, "the interrupted mark is kept");
 }
+
+#[test]
+fn codex_start_status_working_with_task_ready_without() {
+    use sessions::ops::codex_start_status;
+    let prev = Status { interrupted: true, ..Status::new(State::Asleep) };
+    let s = codex_start_status(Some(&prev), false);
+    assert_eq!(s.state, State::Done);
+    assert!(s.interrupted);
+    assert_eq!(codex_start_status(None, true).state, State::Working);
+}

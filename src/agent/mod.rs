@@ -24,7 +24,29 @@ pub enum Launch {
 
 /// Run `args` through the user's login shell so PATH (and claude) is set up as in a terminal.
 pub fn shell_argv(shell: &str, args: &[String]) -> Vec<String> {
-    vec![shell.to_string(), "-lc".to_string(), shell_words::join(args)]
+    let is_fish = Path::new(shell).file_name().is_some_and(|n| n == "fish");
+    let line = if is_fish { args.iter().map(|a| fish_quote(a)).collect::<Vec<_>>().join(" ") } else { shell_words::join(args) };
+    vec![shell.to_string(), "-lc".to_string(), line]
+}
+
+/// fish reads `\\` and `\'` as escapes even inside single quotes, so POSIX quoting breaks there.
+fn fish_quote(s: &str) -> String {
+    format!("'{}'", s.replace('\\', "\\\\").replace('\'', "\\'"))
+}
+
+/// A TOML basic string: `"` and `\` escaped, control characters (including DEL) as `\uXXXX`.
+pub(crate) fn toml_string(s: &str) -> String {
+    let mut out = String::from("\"");
+    for c in s.chars() {
+        match c {
+            '"' => out.push_str("\\\""),
+            '\\' => out.push_str("\\\\"),
+            c if c.is_control() => out.push_str(&format!("\\u{:04x}", c as u32)),
+            c => out.push(c),
+        }
+    }
+    out.push('"');
+    out
 }
 
 /// The user's login shell from the user database (works under cron, systemd and launchd, and on

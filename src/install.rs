@@ -25,8 +25,7 @@ pub fn codex_hook_flags(bin: &Path) -> Vec<String> {
     let bin = shell_words::quote(&bin.display().to_string()).into_owned();
     let mut v = vec!["--dangerously-bypass-hook-trust".to_string(), "-c".to_string(), "features.hooks=true".to_string()];
     for ev in CODEX_HOOK_EVENTS {
-        // The command is a TOML basic string: JSON string escaping is compatible.
-        let cmd = serde_json::to_string(&format!("{bin} hook {ev} --agent codex")).expect("string serializes");
+        let cmd = crate::agent::toml_string(&format!("{bin} hook {ev} --agent codex"));
         let handler = format!("hooks=[{{type=\"command\",command={cmd}}}]");
         let group = if matches!(ev, "PreToolUse" | "PostToolUse") {
             format!("{{matcher=\"*\",{handler}}}")
@@ -238,15 +237,15 @@ fn write_crontab(contents: &str) -> Result<()> {
     Ok(())
 }
 
-/// One-time setup. Prints what it did; returns the autostart method chosen.
 /// What `install` says about Codex, which is optional.
-pub fn codex_install_note(found: Option<&Path>) -> Option<String> {
-    Some(match found {
+pub fn codex_install_note(found: Option<&Path>) -> String {
+    match found {
         Some(p) => format!("Codex: {} (remembered for starts at boot)", p.display()),
         None => "Note: codex not found; Codex sessions will be unavailable.".to_string(),
-    })
+    }
 }
 
+/// One-time setup. Prints what it did; returns the autostart method chosen.
 pub fn install(paths: &Paths, bin: &Path) -> Result<Autostart> {
     ensure_generated(paths, bin)?;
     let home = home()?;
@@ -263,9 +262,7 @@ pub fn install(paths: &Paths, bin: &Path) -> Result<Autostart> {
         &home,
         &paths.program_path_cache("codex"),
     );
-    if let Some(note) = codex_install_note(codex.as_deref()) {
-        println!("{note}");
-    }
+    println!("{}", codex_install_note(codex.as_deref()));
     println!("Shell for sessions: {}", crate::agent::login_shell());
     let method = detect_autostart();
     match &method {

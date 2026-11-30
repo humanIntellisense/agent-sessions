@@ -37,10 +37,8 @@ impl Ctx {
                     .map(|p| p.display().to_string())
             })
             .unwrap_or_else(|| "claude".to_string());
-        let codex_bin = std::env::var("SESSIONS_CODEX_BIN").ok().filter(|s| !s.is_empty()).or_else(|| {
-            find_program("codex", std::env::var_os("PATH").as_deref(), &home, &paths.program_path_cache("codex"))
-                .map(|p| p.display().to_string())
-        });
+        let codex_bin =
+            locate_codex(std::env::var("SESSIONS_CODEX_BIN").ok(), std::env::var_os("PATH").as_deref(), &home, &paths);
         Ok(Ctx {
             paths,
             tmux,
@@ -56,6 +54,25 @@ impl Ctx {
             extra_env: Vec::new(),
         })
     }
+}
+
+/// The codex program: `override_bin` (SESSIONS_CODEX_BIN) if non-empty, else a PATH/cache lookup.
+pub fn locate_codex(
+    override_bin: Option<String>,
+    path_var: Option<&std::ffi::OsStr>,
+    home: &Path,
+    paths: &Paths,
+) -> Option<String> {
+    override_bin.filter(|s| !s.is_empty()).or_else(|| {
+        find_program("codex", path_var, home, &paths.program_path_cache("codex")).map(|p| p.display().to_string())
+    })
+}
+
+/// Status for a Codex session as it starts. Codex sends no hook until its first prompt, so a stale
+/// state must not linger: working when it starts with a task, otherwise ready. Keeps `interrupted`.
+pub fn codex_start_status(prev: Option<&Status>, has_prompt: bool) -> Status {
+    let state = if has_prompt { State::Working } else { State::Done };
+    Status { interrupted: prev.is_some_and(|s| s.interrupted), ..Status::after(prev, state) }
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -88,9 +105,9 @@ fn spawn(ctx: &Ctx, rec: &SessionRecord, launch: &Launch) -> Result<()> {
         std::fs::create_dir_all(&root).with_context(|| format!("creating {}", root.display()))?;
         // Codex sends no hook until its first prompt: start it as ready, not with a stale
         // working/stopped/asleep state, keeping the interrupted mark.
+        let has_prompt = matches!(launch, Launch::New { prompt: Some(_), .. });
         let prev = read_status(&ctx.paths, &rec.id);
-        let interrupted = prev.as_ref().is_some_and(|s| s.interrupted);
-        write_status(&ctx.paths, &rec.id, &Status { interrupted, ..Status::after(prev.as_ref(), State::Done) })?;
+        write_status(&ctx.paths, &rec.id, &codex_start_status(prev.as_ref(), has_prompt))?;
     }
     let mut env = vec![
         ("SESSIONS_ID".to_string(), rec.id.clone()),
@@ -339,7 +356,8 @@ pub fn load_rows(ctx: &Ctx) -> Result<(Vec<crate::view::Row>, Store)> {
                 statuses.insert(r.id.clone(), s);
             }
             // Started but no hook has run yet: Claude may be showing a screen that needs the user.
-            None if alive.contains(&r.name) => {
+            // (shells never show such screens: skip the tmux call)
+            None if alive.contains(&r.name) && r.kind != Kind::Shell => {
                 let pane = ctx.tmux.capture_pane(&r.name).unwrap_or_default();
                 if let Some(msg) = crate::view::pane_blocker(&pane, r.kind) {
                     let st = Status { message: Some(msg), ..Status::new(State::Waiting) };
