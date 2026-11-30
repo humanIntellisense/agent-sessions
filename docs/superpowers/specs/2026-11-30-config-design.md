@@ -10,7 +10,7 @@ editable either in a text editor or in a settings screen inside the TUI.
 
 ## Goals
 
-- One file, `<config dir>/config.toml` (`~/.config/sessions/config.toml`, honouring
+- One file, `<config dir>/sessions.conf` (`~/.config/sessions/sessions.conf`, TOML format, honouring
   `XDG_CONFIG_HOME`), created on first run with **every setting at today's value**, each with a
   one-line comment.
 - A settings screen in the TUI that lists, edits and validates every setting, usable at 45 columns.
@@ -89,7 +89,7 @@ test checks the table and the struct agree (same keys, same defaults).
 | | `history_lines` | 50000 | TmuxReload |
 | | `mouse` | false | TmuxReload |
 | | `status_bar` | true | TmuxReload |
-| `keys` | `new`, `rename`, `delete`, `start`, `start_fresh`, `sleep`, `sleep_all`, `filter`, `help`, `settings`, `quit`, `down`, `up` | `n r d s S z Z / ? , q j k` | Now |
+| `keys` | `new`, `rename`, `delete`, `start`, `start_fresh`, `sleep`, `sleep_all`, `filter`, `help`, `settings`, `quit`, `down`, `up` | `n r d s S z Z / ? ctrl+s q j k` | Now |
 
 Environment variables keep working and **override** the file (`SESSIONS_CLAUDE_BIN`,
 `SESSIONS_CODEX_BIN`, `SESSIONS_TMUX_SOCKET`, `SESSIONS_START_GRACE_MS`) — my call: they are
@@ -120,7 +120,7 @@ into tmux syntax (`C-q`). The help screen and the bottom bar show the configured
 
 ### Settings screen
 
-Opened with `keys.settings` (default `,`); listed in help. Phone layout (45 cols):
+Opened with `keys.settings` (default `ctrl+s`, chosen by the user; `ctrl+,` was ruled out because most terminals, including phone SSH apps, cannot send it); listed in help. Phone layout (45 cols):
 
 ```
  settings                     ↵ edit  Esc back
