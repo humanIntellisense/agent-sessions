@@ -13,7 +13,8 @@ fn seed(t: &TestEnv) -> SessionRecord {
         id: "sid".into(),
         name: "demo".into(),
         dir: t.root.path().to_path_buf(),
-        claude_session_id: "old".into(),
+        kind: Default::default(),
+        agent_session_id: "old".into(),
         created_at: Utc::now(),
         last_restore_error: None,
         sleep: Some(SleepInfo { slept_at: Utc::now(), handoff_path: "/h.md".into(), was_working: true, handoff_ok: true }),
@@ -44,7 +45,7 @@ fn session_start_updates_claude_id_and_clears_sleep() {
     fire(&t, HookEvent::SessionStart, r#"{"session_id":"new-id","source":"clear"}"#);
     let s = Store::load(&t.paths).unwrap();
     let r = s.by_id("sid").unwrap();
-    assert_eq!(r.claude_session_id, "new-id");
+    assert_eq!(r.agent_session_id, "new-id");
     assert!(r.sleep.is_none());
     assert_eq!(state(&t).state, State::Done);
 }

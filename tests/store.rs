@@ -1,6 +1,6 @@
 use chrono::Utc;
 use sessions::paths::Paths;
-use sessions::store::{suggest_name, validate_name, SessionRecord, Store};
+use sessions::store::{suggest_name, validate_name, Kind, SessionRecord, Store};
 use std::path::{Path, PathBuf};
 
 fn paths(root: &Path) -> Paths {
@@ -12,7 +12,8 @@ fn rec(name: &str) -> SessionRecord {
         id: uuid::Uuid::new_v4().to_string(),
         name: name.to_string(),
         dir: PathBuf::from("/tmp"),
-        claude_session_id: uuid::Uuid::new_v4().to_string(),
+        kind: Default::default(),
+        agent_session_id: uuid::Uuid::new_v4().to_string(),
         created_at: Utc::now(),
         last_restore_error: None,
         sleep: None,
@@ -116,4 +117,35 @@ fn from_xdg_appends_sessions() {
     assert!(p.state_dir.ends_with("state/sessions"));
     assert!(p.status_file("abc").ends_with("state/sessions/status/abc.json"));
     assert!(p.handoff_dir("abc").ends_with("state/sessions/handoffs/abc"));
+}
+
+#[test]
+fn loads_024_file_as_claude() {
+    let raw = r#"{"sessions":[{"id":"i1","name":"web","dir":"/tmp","claude_session_id":"abc",
+        "created_at":"2026-11-26T10:00:00Z"}],"recent_dirs":[]}"#;
+    let s: Store = serde_json::from_str(raw).unwrap();
+    let r = &s.sessions[0];
+    assert_eq!(r.kind, Kind::Claude);
+    assert_eq!(r.agent_session_id, "abc");
+    assert!(r.started);
+    assert_eq!(s.last_kind, Kind::Claude);
+}
+
+#[test]
+fn kind_roundtrips_lowercase() {
+    let mut r = rec("cx");
+    r.kind = Kind::Codex;
+    let json = serde_json::to_string(&r).unwrap();
+    assert!(json.contains(r#""kind":"codex""#), "{json}");
+    assert!(json.contains(r#""agent_session_id""#), "{json}");
+    let back: SessionRecord = serde_json::from_str(&json).unwrap();
+    assert_eq!(back, r);
+}
+
+#[test]
+fn markers() {
+    assert_eq!(Kind::Claude.marker(), "");
+    assert_eq!(Kind::Codex.marker(), "cx");
+    assert_eq!(Kind::Shell.marker(), "$");
+    assert_eq!(Kind::Shell.label(), "shell");
 }

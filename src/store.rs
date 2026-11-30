@@ -15,13 +15,45 @@ pub struct SleepInfo {
     pub handoff_ok: bool,
 }
 
+/// What runs in a session.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Default, Serialize, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum Kind {
+    #[default]
+    Claude,
+    Codex,
+    Shell,
+}
+
+impl Kind {
+    /// Short tag shown before the name in the list; none for Claude.
+    pub fn marker(self) -> &'static str {
+        match self {
+            Kind::Claude => "",
+            Kind::Codex => "cx",
+            Kind::Shell => "$",
+        }
+    }
+    pub fn label(self) -> &'static str {
+        match self {
+            Kind::Claude => "claude",
+            Kind::Codex => "codex",
+            Kind::Shell => "shell",
+        }
+    }
+}
+
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct SessionRecord {
     /// Immutable; keys status files and is what hooks use to find the session.
     pub id: String,
     pub name: String,
     pub dir: PathBuf,
-    pub claude_session_id: String,
+    #[serde(default)]
+    pub kind: Kind,
+    /// The agent's own conversation id (empty for shells, and for Codex until its first hook).
+    #[serde(alias = "claude_session_id")]
+    pub agent_session_id: String,
     pub created_at: DateTime<Utc>,
     #[serde(default)]
     pub last_restore_error: Option<String>,
@@ -29,7 +61,7 @@ pub struct SessionRecord {
     pub sleep: Option<SleepInfo>,
     #[serde(default)]
     pub pending_rename: Option<String>,
-    /// Set once Claude has actually started a conversation under `claude_session_id`
+    /// Set once Claude has actually started a conversation under `agent_session_id`
     /// (SessionStart hook). Until then a start must create it, not resume it.
     #[serde(default = "yes")]
     pub started: bool,
@@ -45,6 +77,9 @@ pub struct Store {
     pub sessions: Vec<SessionRecord>,
     #[serde(default)]
     pub recent_dirs: Vec<PathBuf>,
+    /// Kind picked last in the new-session flow, offered first next time.
+    #[serde(default)]
+    pub last_kind: Kind,
 }
 
 impl Store {

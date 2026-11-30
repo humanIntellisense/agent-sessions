@@ -81,8 +81,8 @@ fn wake_starts_fresh_with_wake_prompt() {
     let results = sleep::wake(&ctx, None);
     assert_eq!(results.len(), 1);
     assert!(results[0].1.is_ok());
-    let new_id = rec(&t, "a").claude_session_id;
-    assert_ne!(new_id, r.claude_session_id);
+    let new_id = rec(&t, "a").agent_session_id;
+    assert_ne!(new_id, r.agent_session_id);
     assert!(TestEnv::wait_until(Duration::from_secs(5), || rec(&t, "a").sleep.is_none()));
     let launches = t.launch_args(&r.id);
     assert_eq!(launches.len(), 2);
@@ -110,7 +110,7 @@ fn failed_handoff_falls_back_to_resume() {
     assert_eq!(report.started, vec!["a".to_string()]);
     let launches = t.launch_args(&r.id);
     assert_eq!(launches.len(), 2);
-    assert_eq!(&launches[1][0..2], ["--resume", r.claude_session_id.as_str()]);
+    assert_eq!(&launches[1][0..2], ["--resume", r.agent_session_id.as_str()]);
 }
 
 #[test]

@@ -81,7 +81,7 @@ pub fn handle(
             Store::update(paths, |s| {
                 if let Some(r) = s.by_id_mut(id) {
                     if let Some(cid) = claude_id {
-                        r.claude_session_id = cid;
+                        r.agent_session_id = cid;
                     }
                     r.sleep = None;
                     r.started = true;

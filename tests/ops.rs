@@ -23,7 +23,7 @@ fn create_starts_with_session_id_and_name() {
     let r = ops::create(&ctx, "server-admin", &dir, None).unwrap();
     let l = launches(&t, &r.id, 1);
     let args: Vec<&str> = l[0].lines().collect();
-    assert_eq!(&args[0..2], ["--session-id", r.claude_session_id.as_str()]);
+    assert_eq!(&args[0..2], ["--session-id", r.agent_session_id.as_str()]);
     assert_eq!(&args[2..6], ["-n", "server-admin", "--remote-control", "server-admin"]);
     assert!(ops::running(&ctx).contains("server-admin"));
     let s = Store::load(&t.paths).unwrap();
@@ -62,7 +62,7 @@ fn restore_resumes_with_saved_id() {
     assert_eq!(report.started, vec!["a".to_string()]);
     let l = launches(&t, &r.id, 2);
     let args: Vec<&str> = l[1].lines().collect();
-    assert_eq!(&args[0..2], ["--resume", r.claude_session_id.as_str()]);
+    assert_eq!(&args[0..2], ["--resume", r.agent_session_id.as_str()]);
 }
 
 #[test]
@@ -114,7 +114,7 @@ fn failed_resume_sets_error() {
     ops::create(&ctx, "a", &t.mkdir("a"), None).unwrap();
     t.tmux.kill_server();
     Store::update(&t.paths, |s| {
-        s.find_mut("a").unwrap().claude_session_id = "missing-x".into();
+        s.find_mut("a").unwrap().agent_session_id = "missing-x".into();
         Ok(())
     })
     .unwrap();
@@ -123,7 +123,7 @@ fn failed_resume_sets_error() {
     assert!(rec(&t, "a").last_restore_error.is_some());
     // a later successful start clears the error
     Store::update(&t.paths, |s| {
-        s.find_mut("a").unwrap().claude_session_id = "fine".into();
+        s.find_mut("a").unwrap().agent_session_id = "fine".into();
         Ok(())
     })
     .unwrap();
@@ -139,8 +139,8 @@ fn fresh_start_gets_new_claude_id() {
     launches(&t, &r.id, 1);
     t.tmux.kill_server();
     ops::start(&ctx, "a", StartMode::Fresh).unwrap();
-    let new_id = rec(&t, "a").claude_session_id;
-    assert_ne!(new_id, r.claude_session_id);
+    let new_id = rec(&t, "a").agent_session_id;
+    assert_ne!(new_id, r.agent_session_id);
     let l = launches(&t, &r.id, 2);
     let args: Vec<&str> = l[1].lines().collect();
     assert_eq!(&args[0..2], ["--session-id", new_id.as_str()]);
@@ -237,12 +237,12 @@ fn retry_after_failed_first_start_creates_not_resumes() {
     ops::start(&ctx, "a", StartMode::Auto).unwrap();
     let l = t.launch_args(&r.id);
     assert_eq!(l.len(), 2);
-    assert_eq!(&l[1][0..2], ["--session-id", r.claude_session_id.as_str()]);
+    assert_eq!(&l[1][0..2], ["--session-id", r.agent_session_id.as_str()]);
     // once Claude has started (SessionStart hook), later starts resume
     assert!(TestEnv::wait_until(Duration::from_secs(5), || rec(&t, "a").started));
     t.tmux.kill_server();
     ops::start(&ctx, "a", StartMode::Auto).unwrap();
-    assert_eq!(&t.launch_args(&r.id)[2][0..2], ["--resume", r.claude_session_id.as_str()]);
+    assert_eq!(&t.launch_args(&r.id)[2][0..2], ["--resume", r.agent_session_id.as_str()]);
 }
 
 #[test]

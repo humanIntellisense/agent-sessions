@@ -40,7 +40,8 @@ pub(crate) fn names_store(names: &[String]) -> Store {
                 id: n.clone(),
                 name: n.clone(),
                 dir: PathBuf::new(),
-                claude_session_id: String::new(),
+                kind: Default::default(),
+                agent_session_id: String::new(),
                 created_at: chrono::Utc::now(),
                 last_restore_error: None,
                 sleep: None,
@@ -48,7 +49,7 @@ pub(crate) fn names_store(names: &[String]) -> Store {
                 started: true,
             })
             .collect(),
-        recent_dirs: vec![],
+        ..Default::default()
     }
 }
 
