@@ -59,7 +59,6 @@ impl Ctx {
     pub fn from_env() -> Result<Ctx> {
         let paths = Paths::from_env()?;
         let tmux = Tmux::from_env(&paths);
-        let home = std::env::var_os("HOME").map(PathBuf::from).unwrap_or_default();
         let file = paths.config_file();
         let mut warnings = Vec::new();
         if let Err(e) = crate::config::ensure_file(&file) {
@@ -67,35 +66,46 @@ impl Ctx {
         }
         let loaded = crate::config::load(&file)?;
         warnings.extend(loaded.warnings);
-        let config = loaded.config;
+        let mut ctx = Ctx {
+            paths,
+            tmux,
+            shell: String::new(),
+            claude_bin: String::new(),
+            codex_bin: None,
+            sessions_bin: std::env::current_exe().context("locating the sessions binary")?,
+            start_grace: Duration::ZERO,
+            extra_env: Vec::new(),
+            config: Config::default(),
+            config_warnings: warnings,
+        };
+        ctx.apply_config(loaded.config);
+        Ok(ctx)
+    }
+
+    /// Use new settings: program paths, shell and start timeout are worked out again
+    /// (environment variables still win).
+    pub fn apply_config(&mut self, config: Config) {
+        let home = std::env::var_os("HOME").map(PathBuf::from).unwrap_or_default();
         let path_var = std::env::var_os("PATH");
-        let claude_bin = resolve_program(
+        self.claude_bin = resolve_program(
             "claude",
             std::env::var("SESSIONS_CLAUDE_BIN").ok(),
             &config.claude.program,
             path_var.as_deref(),
             &home,
-            &paths.claude_path_cache(),
+            &self.paths.claude_path_cache(),
             &config.program_search.dirs,
         )
         .unwrap_or_else(|| "claude".to_string());
-        let codex_bin = locate_codex(std::env::var("SESSIONS_CODEX_BIN").ok(), path_var.as_deref(), &home, &paths, &config);
-        Ok(Ctx {
-            paths,
-            tmux,
-            shell: configured_shell(&config),
-            claude_bin,
-            codex_bin,
-            sessions_bin: std::env::current_exe().context("locating the sessions binary")?,
-            start_grace: std::env::var("SESSIONS_START_GRACE_MS")
-                .ok()
-                .and_then(|v| v.parse().ok())
-                .map(Duration::from_millis)
-                .unwrap_or(Duration::from_millis(config.general.start_timeout_ms)),
-            extra_env: Vec::new(),
-            config,
-            config_warnings: warnings,
-        })
+        self.codex_bin =
+            locate_codex(std::env::var("SESSIONS_CODEX_BIN").ok(), path_var.as_deref(), &home, &self.paths, &config);
+        self.shell = configured_shell(&config);
+        self.start_grace = std::env::var("SESSIONS_START_GRACE_MS")
+            .ok()
+            .and_then(|v| v.parse().ok())
+            .map(Duration::from_millis)
+            .unwrap_or(Duration::from_millis(config.general.start_timeout_ms));
+        self.config = config;
     }
 }
 

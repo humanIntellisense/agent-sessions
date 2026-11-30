@@ -36,6 +36,12 @@ pub enum Action {
     Rename { old: String, new: String },
     /// None = all running sessions.
     Sleep(Option<Vec<String>>),
+    /// Write one setting to sessions.conf.
+    SaveSetting { key: String, value: crate::config::Value },
+    /// Put one setting back to its default.
+    ResetSetting { key: String },
+    /// Edit a long text setting in $VISUAL/$EDITOR.
+    EditExternal { key: String },
 }
 
 #[derive(Debug, Clone)]
@@ -149,11 +155,18 @@ impl App {
         match mode {
             Mode::List => self.on_list_key(key),
             Mode::Help => Action::None,
-            Mode::Settings(view) => {
-                if key.code != KeyCode::Esc {
+            Mode::Settings(mut view) => {
+                use super::settings::SettingsResult as R;
+                let result = view.on_key(key, &self.config);
+                if result != R::Close {
                     self.mode = Mode::Settings(view);
                 }
-                Action::None
+                match result {
+                    R::Continue | R::Close => Action::None,
+                    R::Save { key, value } => Action::SaveSetting { key, value },
+                    R::Reset { key } => Action::ResetSetting { key },
+                    R::EditExternal { key } => Action::EditExternal { key },
+                }
             }
             Mode::Filter => {
                 match key.code {

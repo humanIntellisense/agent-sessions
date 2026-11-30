@@ -31,6 +31,94 @@ fn refresh(ctx: &Ctx, app: &mut App) {
     }
 }
 
+/// When sessions.conf last changed (modified time and size), to notice edits made by hand.
+pub type Stamp = Option<(std::time::SystemTime, u64)>;
+
+pub fn config_mtime(ctx: &Ctx) -> Stamp {
+    let m = std::fs::metadata(ctx.paths.config_file()).ok()?;
+    Some((m.modified().ok()?, m.len()))
+}
+
+/// Read sessions.conf again and use it everywhere; tmux gets the new tmux settings if they changed.
+fn reload_config(ctx: &mut Ctx, app: &mut App) -> Result<Vec<String>> {
+    let loaded = crate::config::load(&ctx.paths.config_file())?;
+    let tmux_changed = loaded.config.tmux != ctx.config.tmux;
+    ctx.apply_config(loaded.config.clone());
+    app.set_config(loaded.config);
+    app.codex_available = ctx.codex_bin.is_some();
+    if tmux_changed {
+        crate::install::apply_tmux_settings(ctx)?;
+    }
+    Ok(loaded.warnings)
+}
+
+fn warnings_text(w: &[String]) -> Option<String> {
+    let first = w.first()?;
+    let more = if w.len() > 1 { format!(" (+{} more: sessions config check)", w.len() - 1) } else { String::new() };
+    Some(format!("settings: {first}{more}"))
+}
+
+/// Pick up hand edits of sessions.conf. Returns whether the settings were reloaded.
+pub fn reload_if_changed(ctx: &mut Ctx, app: &mut App, seen: &mut Stamp) -> bool {
+    let now = config_mtime(ctx);
+    if now == *seen {
+        return false;
+    }
+    *seen = now;
+    match reload_config(ctx, app) {
+        Ok(w) => app.flash = Some(warnings_text(&w).unwrap_or_else(|| "settings reloaded".to_string())),
+        Err(e) => app.flash = Some(format!("settings: {e:#}")),
+    }
+    true
+}
+
+/// Save one setting (`None` = back to its default), then use the new settings. Returns the
+/// message to show.
+pub fn save_setting(ctx: &mut Ctx, app: &mut App, key: &str, value: Option<&crate::config::Value>) -> Result<String> {
+    let file = ctx.paths.config_file();
+    match value {
+        Some(v) => crate::config::set_value(&file, key, v)?,
+        None => crate::config::reset_value(&file, key)?,
+    }
+    let warnings = reload_config(ctx, app)?;
+    let applies = crate::config::find(key).map(|s| s.applies.text()).unwrap_or("");
+    let done = if value.is_some() { "saved" } else { "back to default" };
+    Ok(warnings_text(&warnings).unwrap_or_else(|| format!("{done} · {applies}")))
+}
+
+/// Edit a long text setting in the user's editor. Returns the new text, or None if unchanged.
+fn edit_external(term: &mut DefaultTerminal, ctx: &Ctx, key: &str) -> Result<Option<String>> {
+    let current = ctx.config.value(key).map(|v| settings::value_text(&v)).unwrap_or_default();
+    let tmp = ctx.paths.state_dir.join(format!("edit-{}.txt", key.replace('.', "-")));
+    std::fs::create_dir_all(&ctx.paths.state_dir)?;
+    std::fs::write(&tmp, format!("{current}\n"))?;
+    let editor = std::env::var("VISUAL")
+        .ok()
+        .filter(|e| !e.trim().is_empty())
+        .or_else(|| std::env::var("EDITOR").ok().filter(|e| !e.trim().is_empty()))
+        .unwrap_or_else(|| "vi".to_string());
+    ratatui::restore();
+    let status = std::process::Command::new("sh")
+        .arg("-c")
+        .arg(format!("{editor} \"$1\""))
+        .arg("sh")
+        .arg(&tmp)
+        .status();
+    *term = ratatui::init();
+    term.clear()?;
+    let status = status.with_context(|| format!("running {editor}"))?;
+    let text = std::fs::read_to_string(&tmp);
+    let _ = std::fs::remove_file(&tmp);
+    if !status.success() {
+        anyhow::bail!("{editor} exited with an error; nothing saved");
+    }
+    let mut text = text?;
+    if text.ends_with('\n') {
+        text.pop();
+    }
+    Ok((text != current).then_some(text))
+}
+
 fn preview(ctx: &Ctx, app: &App) -> Option<String> {
     let row = app.selected_row()?;
     if !app::is_running(row.state) {
@@ -65,6 +153,8 @@ pub fn run(mut ctx: Ctx) -> Result<()> {
     app.codex_available = ctx.codex_bin.is_some();
     DEPTH.get_or_init(|| colors::Depth::from_setting(&ctx.config.ui.colors));
     let data_every = Duration::from_millis(ctx.config.ui.refresh_ms);
+    app.flash = warnings_text(&ctx.config_warnings);
+    let mut seen = config_mtime(&ctx);
     let mut term = ratatui::init();
     let (tx, rx) = mpsc::channel::<String>();
     refresh(&ctx, &mut app);
@@ -84,7 +174,7 @@ pub fn run(mut ctx: Ctx) -> Result<()> {
                 if !matches!(action, Action::None) {
                     app.flash = None;
                 }
-                if !perform(&mut term, &ctx, &mut app, action, &tx, pv.as_deref())? {
+                if !perform(&mut term, &mut ctx, &mut app, action, &tx, pv.as_deref(), &mut seen)? {
                     return Ok(());
                 }
             }
@@ -93,6 +183,7 @@ pub fn run(mut ctx: Ctx) -> Result<()> {
                 app.sleeping = false;
             }
             if last_data.elapsed() >= data_every {
+                reload_if_changed(&mut ctx, &mut app, &mut seen);
                 // codex may have been installed while the list is open
                 if ctx.codex_bin.is_none() {
                     let home = std::env::var_os("HOME").map(std::path::PathBuf::from).unwrap_or_default();
@@ -125,11 +216,12 @@ where
 /// Returns false to quit.
 fn perform(
     term: &mut DefaultTerminal,
-    ctx: &Ctx,
+    ctx: &mut Ctx,
     app: &mut App,
     action: Action,
     tx: &mpsc::Sender<String>,
     pv: Option<&str>,
+    seen: &mut Stamp,
 ) -> Result<bool> {
     let report = |app: &mut App, r: Result<()>| {
         if let Err(e) = r {
@@ -139,6 +231,23 @@ fn perform(
     match action {
         Action::None => {}
         Action::Quit => return Ok(false),
+        Action::SaveSetting { key, value } => {
+            app.flash = Some(save_setting(ctx, app, &key, Some(&value)).unwrap_or_else(|e| format!("{e:#}")));
+            *seen = config_mtime(ctx);
+        }
+        Action::ResetSetting { key } => {
+            app.flash = Some(save_setting(ctx, app, &key, None).unwrap_or_else(|e| format!("{e:#}")));
+            *seen = config_mtime(ctx);
+        }
+        Action::EditExternal { key } => match edit_external(term, ctx, &key) {
+            Ok(Some(text)) => {
+                let value = crate::config::Value::Text(text);
+                app.flash = Some(save_setting(ctx, app, &key, Some(&value)).unwrap_or_else(|e| format!("{e:#}")));
+                *seen = config_mtime(ctx);
+            }
+            Ok(None) => app.flash = Some("no change".to_string()),
+            Err(e) => app.flash = Some(format!("{e:#}")),
+        },
         Action::Attach(name) => report(app, attach(term, ctx, &name)),
         Action::Start { name, mode, attach: then_attach } => {
             busy(term, app, format!("starting {name}…"), pv)?;
