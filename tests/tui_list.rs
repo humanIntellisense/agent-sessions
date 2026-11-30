@@ -131,8 +131,8 @@ fn set_rows_keeps_selection_by_name() {
     assert_eq!(a.on_key(code(KeyCode::Enter)), Action::Attach("backup".into()));
 }
 
-const BG: Color = ui::theme::BG;
-const SEL: Color = ui::theme::SEL;
+const BG: Color = Color::Rgb(0x1e, 0x1e, 0x2e);
+const SEL: Color = Color::Rgb(0x2a, 0x2b, 0x3c);
 const ORANGE: Color = Color::Rgb(0xfa, 0xb3, 0x87);
 
 fn buffer(a: &App, w: u16, h: u16, preview: Option<&str>) -> ratatui::buffer::Buffer {
@@ -195,11 +195,11 @@ fn short_phone_screen_still_works() {
     let all = render(&a, 45, 12, Some("PV")).join("\n");
     assert!(all.contains("sess8"), "{all}");
     assert!(all.contains("PV"), "{all}");
-    assert_eq!(ui::list_tabs_visible(30, 8), 5);
-    assert_eq!(ui::list_tabs_visible(18, 8), 5);
-    assert_eq!(ui::list_tabs_visible(14, 8), 3);
-    assert_eq!(ui::list_tabs_visible(4, 8), 1);
-    assert_eq!(ui::list_tabs_visible(30, 2), 2);
+    assert_eq!(ui::list_tabs_visible(30, 8, 5), 5);
+    assert_eq!(ui::list_tabs_visible(18, 8, 5), 5);
+    assert_eq!(ui::list_tabs_visible(14, 8, 5), 3);
+    assert_eq!(ui::list_tabs_visible(4, 8, 5), 1);
+    assert_eq!(ui::list_tabs_visible(30, 2, 5), 2);
 }
 
 #[test]
@@ -210,7 +210,7 @@ fn selected_tab_has_purple_bar_on_both_lines() {
     let y = find(&lines, "server-admin") as u16;
     for dy in [0, 1] {
         assert_eq!(b[(0, y + dy)].symbol(), ui::SELECTED_BAR);
-        assert_eq!(b[(0, y + dy)].fg, ui::theme::PURPLE);
+        assert_eq!(b[(0, y + dy)].fg, ui::Theme::default().folder);
     }
     let y2 = find(&lines, "backup") as u16;
     assert_eq!(b[(0, y2)].symbol(), " ");
@@ -403,4 +403,77 @@ fn tabs_show_kind_markers() {
     let cl = &lines[find(&lines, "claudy")];
     assert!(!cl.contains("cx claudy") && !cl.contains("$ claudy"), "{cl}");
     assert!(!lines[find(&lines, "shelly")].contains("✻"), "{all}");
+}
+
+// ---- settings (config Task 5) ----
+
+#[test]
+fn custom_theme_colors_render() {
+    let mut a = app();
+    let mut c = a.config.clone();
+    c.theme.waiting = "#112233".into();
+    a.set_config(c);
+    let b = buffer(&a, 45, 30, None);
+    let lines = render(&a, 45, 30, None);
+    let y = find(&lines, "server-admin") as u16 + 1;
+    let x = lines[y as usize].find("waiting").expect("status on line 2") as u16;
+    let cells: Vec<_> = (0..45).map(|x| b[(x, y)].fg).collect();
+    assert!(cells.contains(&Color::Rgb(0x11, 0x22, 0x33)), "{x} {cells:?}");
+}
+
+#[test]
+fn wide_columns_setting() {
+    let mut a = app();
+    let both = |a: &App| {
+        let l = render(a, 120, 30, Some("PREVIEW-TEXT"));
+        let y = find(&l, "server-admin");
+        l[y].contains("PREVIEW-TEXT") || l.iter().any(|r| r.contains("server-admin") && r.contains("│"))
+    };
+    assert!(both(&a), "default: 120 columns is wide");
+    let mut c = a.config.clone();
+    c.ui.wide_columns = 200;
+    a.set_config(c);
+    assert!(!both(&a), "wide_columns = 200 → phone layout at 120");
+}
+
+#[test]
+fn phone_tabs_setting() {
+    assert_eq!(ui::list_tabs_visible(30, 8, 3), 3);
+    let mut a = App::new(vec![], PathBuf::from("/"));
+    let mut c = a.config.clone();
+    c.ui.phone_tabs = 2;
+    a.set_config(c);
+    a.set_rows((1..=8).map(|i| row(&format!("sess{i}"), State::Done)).collect());
+    let all = render(&a, 45, 40, Some("P")).join("\n");
+    assert_eq!((1..=8).filter(|i| all.contains(&format!("sess{i} "))).count(), 2, "{all}");
+}
+
+#[test]
+fn spinner_off_is_static() {
+    let mut a = app();
+    let mut c = a.config.clone();
+    c.ui.spinner = false;
+    a.set_config(c);
+    for _ in 0..3 {
+        let all = render(&a, 45, 30, None).join("\n");
+        assert!(all.contains("⠿"), "{all}");
+        std::thread::sleep(std::time::Duration::from_millis(120));
+    }
+}
+
+#[test]
+fn default_kind_setting() {
+    use sessions::store::Kind;
+    use sessions::tui::newflow::NewFlow;
+    let mut a = app();
+    a.last_kind = Kind::Claude;
+    let mut c = a.config.clone();
+    c.general.default_kind = "shell".into();
+    a.set_config(c);
+    a.on_key(key('n'));
+    assert!(matches!(&a.mode, Mode::New(NewFlow::Type { highlighted: Kind::Shell, .. })), "{:?}", a.mode);
+    let mut a = app();
+    a.last_kind = Kind::Shell;
+    a.on_key(key('n'));
+    assert!(matches!(&a.mode, Mode::New(NewFlow::Type { highlighted: Kind::Shell, .. })), "last is the default");
 }

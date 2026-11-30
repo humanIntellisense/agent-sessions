@@ -52,6 +52,10 @@ pub struct App {
     pub last_kind: crate::store::Kind,
     /// False when the codex program was not found: Codex is greyed out.
     pub codex_available: bool,
+    /// Settings in force (see [`App::set_config`]).
+    pub config: crate::config::Config,
+    /// Colours built from `config.theme`.
+    pub theme: crate::tui::ui::Theme,
     quit_armed: bool,
 }
 
@@ -60,6 +64,23 @@ pub fn is_running(state: State) -> bool {
 }
 
 impl App {
+    /// Use new settings (at start and whenever sessions.conf changes).
+    pub fn set_config(&mut self, config: crate::config::Config) {
+        self.theme = crate::tui::ui::Theme::from_config(&config.theme);
+        self.config = config;
+    }
+
+    /// Kind offered first for a new session: `general.default_kind`, or the one used last.
+    pub fn preferred_kind(&self) -> crate::store::Kind {
+        use crate::store::Kind;
+        match self.config.general.default_kind.as_str() {
+            "claude" => Kind::Claude,
+            "codex" => Kind::Codex,
+            "shell" => Kind::Shell,
+            _ => self.last_kind,
+        }
+    }
+
     pub fn new(recent_dirs: Vec<PathBuf>, cwd: PathBuf) -> App {
         App {
             rows: vec![],
@@ -71,6 +92,8 @@ impl App {
             cwd,
             sleeping: false,
             last_kind: Default::default(),
+            config: Default::default(),
+            theme: Default::default(),
             codex_available: true,
             quit_armed: false,
         }
@@ -210,7 +233,7 @@ impl App {
                 }
             }
             KeyCode::Char('n') => {
-                self.mode = Mode::New(NewFlow::start(&self.recent_dirs, &self.cwd, self.last_kind, self.codex_available))
+                self.mode = Mode::New(NewFlow::start(&self.recent_dirs, &self.cwd, self.preferred_kind(), self.codex_available))
             }
             KeyCode::Char('r') => {
                 if let Some(r) = row {

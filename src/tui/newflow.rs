@@ -5,7 +5,7 @@ use crate::store::{suggest_name, validate_name, Kind, SessionRecord, Store};
 use crate::view::shorten_dir;
 use ratatui::crossterm::event::{KeyCode, KeyEvent};
 use ratatui::layout::Rect;
-use ratatui::style::{Color, Modifier, Style};
+use ratatui::style::{Modifier, Style};
 use ratatui::text::Line;
 use ratatui::widgets::{Clear, Paragraph};
 use ratatui::Frame;
@@ -268,11 +268,11 @@ impl NewFlow {
         result
     }
 
-    pub fn draw(&self, f: &mut Frame, area: Rect) {
+    pub fn draw(&self, f: &mut Frame, area: Rect, theme: &crate::tui::ui::Theme) {
         let w = area.width as usize;
         let bold = Style::default().add_modifier(Modifier::BOLD);
-        let hint = Style::default().fg(Color::Gray);
-        let err = Style::default().fg(Color::Red);
+        let hint = Style::default().fg(theme.muted);
+        let err = Style::default().fg(theme.error);
         let t = |s: &str| truncate(s, w);
         let mut lines: Vec<Line> = Vec::new();
         match self {

@@ -14,9 +14,8 @@ use ratatui::DefaultTerminal;
 use std::sync::mpsc;
 use std::time::Duration;
 
-/// Redraw often enough for the spinner; reload data and the preview once a second.
+/// Redraw often enough for the spinner; data and the preview reload every `ui.refresh_ms`.
 const FRAME: Duration = Duration::from_millis(250);
-const DATA: Duration = Duration::from_secs(1);
 static DEPTH: std::sync::OnceLock<colors::Depth> = std::sync::OnceLock::new();
 
 fn refresh(ctx: &Ctx, app: &mut App) {
@@ -42,7 +41,7 @@ fn draw(term: &mut DefaultTerminal, app: &App, pv: Option<&str>) -> Result<()> {
     let depth = *DEPTH.get_or_init(colors::Depth::detect);
     term.draw(|f| {
         ui::draw(f, app, pv);
-        colors::adapt(f.buffer_mut(), depth);
+        colors::adapt(f.buffer_mut(), depth, &app.theme);
     })?;
     Ok(())
 }
@@ -60,7 +59,10 @@ fn attach(term: &mut DefaultTerminal, ctx: &Ctx, name: &str) -> Result<()> {
 pub fn run(mut ctx: Ctx) -> Result<()> {
     let cwd = std::env::current_dir().unwrap_or_default();
     let mut app = App::new(vec![], cwd);
+    app.set_config(ctx.config.clone());
     app.codex_available = ctx.codex_bin.is_some();
+    DEPTH.get_or_init(|| colors::Depth::from_setting(&ctx.config.ui.colors));
+    let data_every = Duration::from_millis(ctx.config.ui.refresh_ms);
     let mut term = ratatui::init();
     let (tx, rx) = mpsc::channel::<String>();
     refresh(&ctx, &mut app);
@@ -88,7 +90,7 @@ pub fn run(mut ctx: Ctx) -> Result<()> {
                 app.flash = Some(msg);
                 app.sleeping = false;
             }
-            if last_data.elapsed() >= DATA {
+            if last_data.elapsed() >= data_every {
                 // codex may have been installed while the list is open
                 if ctx.codex_bin.is_none() {
                     let home = std::env::var_os("HOME").map(std::path::PathBuf::from).unwrap_or_default();

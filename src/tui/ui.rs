@@ -10,7 +10,6 @@ use ratatui::text::{Line, Span};
 use ratatui::widgets::{Block, Borders, Clear, Paragraph};
 use ratatui::Frame;
 
-pub const WIDE: u16 = 100;
 
 /// Cut `s` to at most `w` characters, ending in "…" when shortened.
 /// Keep the end of a path: "…/projects/sessions", cut at a "/" when one fits.
@@ -47,24 +46,53 @@ pub fn truncate(s: &str, w: usize) -> String {
     out
 }
 
-/// Catppuccin Mocha, as in the user's reference screenshot.
-pub mod theme {
-    use ratatui::style::Color;
-    pub const BG: Color = Color::Rgb(0x1e, 0x1e, 0x2e);
-    /// a little lighter than the background; with 256 colours it becomes entry 235 (see tui::colors)
-    pub const SEL: Color = Color::Rgb(0x2a, 0x2b, 0x3c);
-    pub const TEXT: Color = Color::Rgb(0xcd, 0xd6, 0xf4);
-    pub const GREEN: Color = Color::Rgb(0xa6, 0xe3, 0xa1);
-    pub const PURPLE: Color = Color::Rgb(0xcb, 0xa6, 0xf7);
-    pub const ORANGE: Color = Color::Rgb(0xfa, 0xb3, 0x87);
-    pub const BLUE: Color = Color::Rgb(0x89, 0xb4, 0xfa);
-    pub const GREY: Color = Color::Rgb(0x6c, 0x70, 0x86);
-    pub const RED: Color = Color::Rgb(0xf3, 0x8b, 0xa8);
-    pub const CLAUDE: Color = Color::Rgb(0xd9, 0x77, 0x57);
+/// The colours the list is drawn with (`[theme]` in sessions.conf). Defaults: Catppuccin Mocha.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct Theme {
+    pub background: Color,
+    /// a little lighter than the background; with 256 colours see tui::colors
+    pub selected: Color,
+    pub text: Color,
+    pub name: Color,
+    pub folder: Color,
+    pub waiting: Color,
+    pub working: Color,
+    pub done: Color,
+    pub muted: Color,
+    pub error: Color,
+    pub claude: Color,
+}
+
+impl Theme {
+    pub fn from_config(t: &crate::config::Theme) -> Theme {
+        let d = crate::config::Config::default().theme;
+        let c = |v: &str, dflt: &str| {
+            let (r, g, b) = crate::config::parse_color(v).or_else(|| crate::config::parse_color(dflt)).unwrap_or((0, 0, 0));
+            Color::Rgb(r, g, b)
+        };
+        Theme {
+            background: c(&t.background, &d.background),
+            selected: c(&t.selected, &d.selected),
+            text: c(&t.text, &d.text),
+            name: c(&t.name, &d.name),
+            folder: c(&t.folder, &d.folder),
+            waiting: c(&t.waiting, &d.waiting),
+            working: c(&t.working, &d.working),
+            done: c(&t.done, &d.done),
+            muted: c(&t.muted, &d.muted),
+            error: c(&t.error, &d.error),
+            claude: c(&t.claude, &d.claude),
+        }
+    }
+}
+
+impl Default for Theme {
+    fn default() -> Theme {
+        Theme::from_config(&crate::config::Config::default().theme)
+    }
 }
 
 const SPINNER: [&str; 10] = ["⠋", "⠙", "⠹", "⠸", "⠼", "⠴", "⠦", "⠧", "⠇", "⠏"];
-const MAX_PHONE_TABS: usize = 5;
 pub const SELECTED_BAR: &str = "▌";
 
 pub fn spinner_frame(now_ms: u128) -> &'static str {
@@ -86,32 +114,32 @@ pub fn status_label(s: State) -> &'static str {
     }
 }
 
-fn status_color(s: State) -> Color {
+fn status_color(s: State, t: &Theme) -> Color {
     match s {
-        State::Done => theme::GREEN,
-        State::Working => theme::BLUE,
-        State::Waiting => theme::ORANGE,
-        State::Stopped | State::Asleep => theme::GREY,
+        State::Done => t.done,
+        State::Working => t.working,
+        State::Waiting => t.waiting,
+        State::Stopped | State::Asleep => t.muted,
     }
 }
 
-fn status_glyph(s: State) -> &'static str {
-    if s == State::Working { spinner_frame(now_ms()) } else { glyph(s) }
+fn status_glyph(s: State, spinner: bool) -> &'static str {
+    if s == State::Working && spinner { spinner_frame(now_ms()) } else { glyph(s) }
 }
 
 /// How many 2-line tabs to show on a phone, given the rows shared by the list and the preview.
-pub fn list_tabs_visible(height: u16, n: usize) -> usize {
+pub fn list_tabs_visible(height: u16, n: usize, max_tabs: usize) -> usize {
     let h = height as usize;
     let min_preview = if h >= 2 + 8 { 8 } else { 3 };
-    MAX_PHONE_TABS.min(n.max(1)).min(h.saturating_sub(min_preview) / 2).max(1)
+    max_tabs.max(1).min(n.max(1)).min(h.saturating_sub(min_preview) / 2).max(1)
 }
 
-fn tab_lines(row: &Row, width: usize, selected: bool) -> Vec<Line<'static>> {
-    let bg = if selected { theme::SEL } else { theme::BG };
+fn tab_lines(row: &Row, width: usize, selected: bool, t: &Theme, spinner: bool) -> Vec<Line<'static>> {
+    let bg = if selected { t.selected } else { t.background };
     let base = Style::default().bg(bg);
-    let color = status_color(row.state);
+    let color = status_color(row.state, t);
     // the left edge of a tab: a thick purple bar down both lines of the selected one
-    let edge = || if selected { Span::styled(SELECTED_BAR, Style::default().fg(theme::PURPLE)) } else { Span::raw(" ") };
+    let edge = || if selected { Span::styled(SELECTED_BAR, Style::default().fg(t.folder)) } else { Span::raw(" ") };
 
     // line 1: " name  ✻ 48k ……… 2m "
     // the token count is Claude-only; other kinds show a dim kind marker before the name
@@ -124,16 +152,16 @@ fn tab_lines(row: &Row, width: usize, selected: bool) -> Vec<Line<'static>> {
     let pad1 = width.saturating_sub(1 + marker.chars().count() + name.chars().count() + tail).max(1);
     let mut spans = vec![
         edge(),
-        Span::styled(marker, Style::default().fg(theme::GREY)),
-        Span::styled(name, Style::default().fg(theme::GREEN).add_modifier(Modifier::BOLD)),
+        Span::styled(marker, Style::default().fg(t.muted)),
+        Span::styled(name, Style::default().fg(t.name).add_modifier(Modifier::BOLD)),
     ];
     if claude {
         spans.push(Span::raw("  "));
-        spans.push(Span::styled("✻", Style::default().fg(theme::CLAUDE)));
-        spans.push(Span::styled(tokens.trim_start_matches("  ✻").to_string(), Style::default().fg(theme::TEXT)));
+        spans.push(Span::styled("✻", Style::default().fg(t.claude)));
+        spans.push(Span::styled(tokens.trim_start_matches("  ✻").to_string(), Style::default().fg(t.text)));
     }
     spans.push(Span::raw(" ".repeat(pad1)));
-    spans.push(Span::styled(format!("{age} "), Style::default().fg(theme::GREY)));
+    spans.push(Span::styled(format!("{age} "), Style::default().fg(t.muted)));
     let line1 = Line::from(spans).style(base);
 
     // line 2: " ~/dir ……… ● waiting feedback · tag "
@@ -145,7 +173,7 @@ fn tab_lines(row: &Row, width: usize, selected: bool) -> Vec<Line<'static>> {
         Kind::Shell if row.state == State::Done => "idle",
         _ => status_label(row.state),
     };
-    let status = truncate(&format!("{} {label}", status_glyph(row.state)), width.saturating_sub(2).max(1));
+    let status = truncate(&format!("{} {label}", status_glyph(row.state, spinner)), width.saturating_sub(2).max(1));
     let avail = width.saturating_sub(2 + status.chars().count() + 2); // edges + a gap of 2
     let dir_min = if avail >= 5 { truncate_left(&row.dir_short, short_dir_len(&row.dir_short).min(avail)).chars().count() } else { 0 };
     let mut extra_room = avail - dir_min;
@@ -164,10 +192,10 @@ fn tab_lines(row: &Row, width: usize, selected: bool) -> Vec<Line<'static>> {
     let dir = truncate_left(&row.dir_short, width.saturating_sub(2 + used + 2));
     let dir = if dir.chars().count() >= 3 { dir } else { String::new() };
     let pad2 = width.saturating_sub(1 + dir.chars().count() + used + 1).max(1);
-    let mut spans = vec![edge(), Span::styled(dir, Style::default().fg(theme::PURPLE)), Span::raw(" ".repeat(pad2))];
+    let mut spans = vec![edge(), Span::styled(dir, Style::default().fg(t.folder)), Span::raw(" ".repeat(pad2))];
     spans.push(Span::styled(status, Style::default().fg(color)));
     if let Some(e) = error {
-        spans.push(Span::styled(e, Style::default().fg(theme::RED)));
+        spans.push(Span::styled(e, Style::default().fg(t.error)));
     }
     spans.push(Span::raw(" "));
     vec![line1, Line::from(spans).style(base)]
@@ -175,10 +203,11 @@ fn tab_lines(row: &Row, width: usize, selected: bool) -> Vec<Line<'static>> {
 
 /// Draw up to `max_tabs` tabs (None: as many as fit), scrolled so the selection is visible.
 fn draw_list(f: &mut Frame, app: &App, area: Rect, max_tabs: Option<usize>) {
+    let t = &app.theme;
     let rows = app.visible_rows();
     if rows.is_empty() {
         let msg = if app.rows.is_empty() { "No sessions yet — press n to create one." } else { "No sessions match the filter." };
-        let p = Paragraph::new(truncate(&format!(" {msg}"), area.width as usize)).style(Style::default().fg(theme::GREY));
+        let p = Paragraph::new(truncate(&format!(" {msg}"), area.width as usize)).style(Style::default().fg(t.muted));
         f.render_widget(p, area);
         return;
     }
@@ -190,39 +219,41 @@ fn draw_list(f: &mut Frame, app: &App, area: Rect, max_tabs: Option<usize>) {
         .enumerate()
         .skip(start)
         .take(visible)
-        .flat_map(|(i, r)| tab_lines(r, area.width as usize, i == app.selected))
+        .flat_map(|(i, r)| tab_lines(r, area.width as usize, i == app.selected, t, app.config.ui.spinner))
         .collect();
     f.render_widget(Paragraph::new(lines), area);
 }
 
 fn draw_preview(f: &mut Frame, app: &App, area: Rect, preview: Option<&str>, side: bool) {
+    let t = &app.theme;
     let title = app.selected_row().map(|r| format!(" {} ", r.name)).unwrap_or_default();
     let borders = if side { Borders::LEFT | Borders::TOP } else { Borders::TOP };
     let block = Block::default()
         .borders(borders)
-        .border_style(Style::default().fg(theme::GREY))
-        .title(Span::styled(title, Style::default().fg(theme::GREY)));
+        .border_style(Style::default().fg(t.muted))
+        .title(Span::styled(title, Style::default().fg(t.muted)));
     let inner = block.inner(area);
     let text = preview.unwrap_or("");
     let all: Vec<&str> = text.trim_end().lines().collect();
     let shown = &all[all.len().saturating_sub(inner.height as usize)..];
     let lines: Vec<Line> = shown.iter().map(|l| Line::from(truncate(l, inner.width as usize))).collect();
     f.render_widget(block, area);
-    f.render_widget(Paragraph::new(lines).style(Style::default().fg(theme::TEXT)), inner);
+    f.render_widget(Paragraph::new(lines).style(Style::default().fg(t.text)), inner);
 }
 
 fn status_line(app: &App) -> Option<(String, Style)> {
-    let ask = Style::default().fg(theme::ORANGE).add_modifier(Modifier::BOLD);
+    let t = &app.theme;
+    let ask = Style::default().fg(t.waiting).add_modifier(Modifier::BOLD);
     match &app.mode {
         Mode::Filter => Some((format!("/{}▏", app.filter), Style::default())),
         Mode::Confirm(Confirm::Delete(n)) => Some((format!("Delete {n}? This stops Claude. y/n"), ask)),
         Mode::Confirm(Confirm::Sleep(v)) if v.is_empty() => Some(("Sleep all running sessions? y/n".into(), ask)),
         Mode::Confirm(Confirm::Sleep(v)) => Some((format!("Sleep {}? y/n", v.join(", ")), ask)),
         Mode::Rename { input, error, .. } => Some(match error {
-            Some(e) => (format!("Rename to: {}▏  {e}", input.text), Style::default().fg(theme::RED)),
+            Some(e) => (format!("Rename to: {}▏  {e}", input.text), Style::default().fg(t.error)),
             None => (format!("Rename to: {}▏", input.text), Style::default()),
         }),
-        _ => app.flash.clone().map(|m| (m, Style::default().fg(theme::PURPLE))),
+        _ => app.flash.clone().map(|m| (m, Style::default().fg(t.folder))),
     }
 }
 
@@ -256,8 +287,9 @@ fn draw_help(f: &mut Frame, area: Rect) {
 }
 
 pub fn draw(f: &mut Frame, app: &App, preview: Option<&str>) {
+    let t = &app.theme;
     let area = f.area();
-    f.render_widget(Block::default().style(Style::default().bg(theme::BG).fg(theme::TEXT)), area);
+    f.render_widget(Block::default().style(Style::default().bg(t.background).fg(t.text)), area);
     if area.height < 3 || area.width < 8 {
         f.render_widget(Paragraph::new(truncate("sessions", area.width as usize)), area);
         return;
@@ -267,7 +299,7 @@ pub fn draw(f: &mut Frame, app: &App, preview: Option<&str>) {
         return;
     }
     if let Mode::New(flow) = &app.mode {
-        flow.draw(f, area);
+        flow.draw(f, area, t);
         return;
     }
     let w = area.width as usize;
@@ -279,15 +311,15 @@ pub fn draw(f: &mut Frame, app: &App, preview: Option<&str>) {
     let title = " sessions";
     let gap = w.saturating_sub(title.len() + count.chars().count());
     let head = if gap == 0 { truncate(&format!("{title} {count}"), w) } else { format!("{title}{}{count}", " ".repeat(gap)) };
-    f.render_widget(Paragraph::new(head).style(Style::default().fg(theme::TEXT).add_modifier(Modifier::BOLD)), header);
+    f.render_widget(Paragraph::new(head).style(Style::default().fg(t.text).add_modifier(Modifier::BOLD)), header);
 
-    if area.width >= WIDE {
+    if area.width >= app.config.ui.wide_columns {
         let [list, side] = Layout::horizontal([Constraint::Percentage(45), Constraint::Percentage(55)]).areas(body);
         draw_list(f, app, list, None);
         draw_preview(f, app, side, preview, true);
     } else {
         let n = app.visible_rows().len();
-        let tabs = list_tabs_visible(body.height, n);
+        let tabs = list_tabs_visible(body.height, n, app.config.ui.phone_tabs);
         let list_h = if n == 0 { 1 } else { (tabs * 2) as u16 };
         let [list, below] = Layout::vertical([Constraint::Length(list_h), Constraint::Min(0)]).areas(body);
         draw_list(f, app, list, Some(tabs));
@@ -303,5 +335,5 @@ pub fn draw(f: &mut Frame, app: &App, preview: Option<&str>) {
     if w >= keys.chars().count() + 9 {
         keys.push_str("  z sleep");
     }
-    f.render_widget(Paragraph::new(truncate(&keys, w)).style(Style::default().fg(theme::GREY)), footer);
+    f.render_widget(Paragraph::new(truncate(&keys, w)).style(Style::default().fg(t.muted)), footer);
 }
