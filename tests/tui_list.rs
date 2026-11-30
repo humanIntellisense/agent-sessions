@@ -590,3 +590,27 @@ fn help_shows_configured_keys() {
     let all = render(&a, 60, 30, None).join("\n");
     assert!(all.contains("a new"), "footer: {all}");
 }
+
+#[test]
+fn keys_that_terminals_send_as_enter_tab_esc_are_reserved() {
+    let mut k = sessions::config::Config::default().keys;
+    let defaults = k.clone();
+    k.settings = "ctrl+m".into();
+    k.help = "ctrl+i".into();
+    k.filter = "ctrl+[".into();
+    let (fixed, warnings) = validate_keys(&k);
+    assert_eq!(fixed, defaults, "{warnings:?}");
+    assert_eq!(warnings.len(), 3, "{warnings:?}");
+}
+
+#[test]
+fn arrows_only_in_their_own_direction() {
+    let mut k = sessions::config::Config::default().keys;
+    k.down = "up".into();
+    k.up = "down".into();
+    let (fixed, warnings) = validate_keys(&k);
+    assert_eq!((fixed.down.as_str(), fixed.up.as_str()), ("j", "k"), "{warnings:?}");
+    let mut k = sessions::config::Config::default().keys;
+    k.down = "down".into();
+    assert!(validate_keys(&k).1.is_empty(), "down = \"down\" is fine");
+}

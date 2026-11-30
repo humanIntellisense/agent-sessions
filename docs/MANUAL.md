@@ -206,7 +206,7 @@ A value that can't be used (a typo, a number out of range, a key used twice) is 
 
 Most settings apply at once. Program paths and agent options apply to sessions started after the change; the tmux settings are loaded into the running sessions right away; `ui.refresh_ms` and `ui.colors` apply the next time the list opens. The environment variables below still win over the file.
 
-Keys: a single character (`"n"`, `"S"` for Shift+s, `"/"`), `"ctrl+<character>"`, or `"enter"`, `"esc"`, `"tab"`, `"up"`, `"down"`. `Enter`, `Esc`, `1`–`9`, `y`, `Ctrl+C` and the arrow keys keep their fixed meanings and can't be taken. Most terminals can't send `Ctrl+,` or `Ctrl+.`, so pick a letter. `tmux.detach_key` must be `ctrl+<character>`, and not `ctrl+b`: tmux keeps Ctrl+B as its own prefix key, so it would never detach.
+Keys: a single character (`"n"`, `"S"` for Shift+s, `"/"`), `"ctrl+<character>"`, or `"enter"`, `"esc"`, `"tab"`, `"up"`, `"down"`. `Enter`, `Esc`, `1`–`9`, `y` and `Ctrl+C` keep their fixed meanings and can't be taken, nor can `Ctrl+M`, `Ctrl+I` and `Ctrl+[` (terminals send them as Enter, Tab and Esc). `↑`/`↓` always move; `keys.up`/`keys.down` add a second key. Most terminals can't send `Ctrl+,` or `Ctrl+.`, so pick a letter. `tmux.detach_key` must be `ctrl+<character>`, and not `ctrl+b`: tmux keeps Ctrl+B as its own prefix key, so it would never detach.
 
 | Setting | Default | What it does |
 |---|---|---|

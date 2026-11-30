@@ -270,11 +270,6 @@ impl SettingsView {
         }
         Continue
     }
-
-    /// Show an error from saving (the file could not be written, say).
-    pub fn set_error(&mut self, e: String) {
-        self.error = Some(e);
-    }
 }
 
 fn swatch(v: &Value) -> Option<Color> {

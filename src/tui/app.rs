@@ -65,6 +65,8 @@ pub struct App {
     pub theme: crate::tui::ui::Theme,
     /// List keys built from `config.keys`.
     pub keys: super::keymap::Keymap,
+    /// tmux settings last applied to the sessions server (None: not yet, or the last try failed).
+    pub tmux_applied: Option<crate::config::Tmux>,
     quit_armed: bool,
 }
 
@@ -105,6 +107,7 @@ impl App {
             config: Default::default(),
             theme: Default::default(),
             keys: Default::default(),
+            tmux_applied: None,
             codex_available: true,
             quit_armed: false,
         }

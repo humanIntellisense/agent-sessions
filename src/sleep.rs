@@ -207,3 +207,12 @@ pub fn prune_handoffs(dir: &Path, keep: usize) {
         let _ = std::fs::remove_file(f);
     }
 }
+
+/// "5 minutes", "1 minute", "90 seconds".
+pub fn duration_text(secs: u64) -> String {
+    match secs {
+        60 => "1 minute".to_string(),
+        s if s % 60 == 0 => format!("{} minutes", s / 60),
+        s => format!("{s} seconds"),
+    }
+}

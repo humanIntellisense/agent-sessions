@@ -239,3 +239,22 @@ fn manual_lists_every_setting() {
         assert!(manual.contains(&format!("`{}`", s.key)), "{} is not in docs/MANUAL.md", s.key);
     }
 }
+
+#[test]
+fn save_into_inline_table_section_stays_valid() {
+    let d = tempfile::tempdir().unwrap();
+    let p = write(d.path(), "ui = { phone_tabs = 3 }\n");
+    set_value(&p, "ui.spinner", &Value::Bool(false)).unwrap();
+    let l = load(&p).unwrap();
+    assert!(l.warnings.is_empty(), "{:?}\n{}", l.warnings, read(&p));
+    assert!(!l.config.ui.spinner);
+    assert_eq!(l.config.ui.phone_tabs, 3);
+    assert!(!read(&p).contains('#'), "no comment inside {{ }} (invalid in TOML 1.0): {}", read(&p));
+}
+
+#[test]
+fn duration_text() {
+    assert_eq!(sessions::sleep::duration_text(300), "5 minutes");
+    assert_eq!(sessions::sleep::duration_text(60), "1 minute");
+    assert_eq!(sessions::sleep::duration_text(90), "90 seconds");
+}

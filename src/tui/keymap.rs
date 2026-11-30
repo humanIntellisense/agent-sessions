@@ -127,14 +127,17 @@ fn slot<'a>(k: &'a mut Keys, key: &str) -> &'a mut String {
 /// Why a key cannot be used for a list action, if it can't (fixed keys stay fixed so nobody is
 /// locked out: Enter, Esc, 1–9, y, Ctrl+C, and the arrows except for moving).
 pub fn reserved(action_key: &str, k: &KeySpec) -> Option<String> {
-    let moving = matches!(action_key, "keys.up" | "keys.down");
     let why = match (k.code, k.ctrl) {
         (KeyCode::Enter, _) => "Enter opens a session",
         (KeyCode::Esc, _) => "Esc is always back",
         (KeyCode::Char('1'..='9'), false) => "1–9 open a session by number",
         (KeyCode::Char('y'), false) => "y confirms",
         (KeyCode::Char('c'), true) => "Ctrl+C always quits",
-        (KeyCode::Up | KeyCode::Down, _) if !moving => "the arrow keys always move",
+        (KeyCode::Char('m'), true) => "terminals send Ctrl+M as Enter",
+        (KeyCode::Char('i'), true) => "terminals send Ctrl+I as Tab",
+        (KeyCode::Char('['), true) => "terminals send Ctrl+[ as Esc",
+        (KeyCode::Up, _) if action_key != "keys.up" => "↑ always moves up",
+        (KeyCode::Down, _) if action_key != "keys.down" => "↓ always moves down",
         _ => return None,
     };
     Some(format!("{} is reserved ({why})", k.label()))

@@ -46,14 +46,23 @@ fn reload_config(ctx: &mut Ctx, app: &mut App) -> Result<Vec<String>> {
         // most likely half-written by an editor: keep what is in use until it can be read
         return Ok(loaded.warnings);
     }
-    let tmux_changed = loaded.config.tmux != ctx.config.tmux;
     ctx.apply_config(loaded.config.clone());
     app.set_config(loaded.config);
     app.codex_available = ctx.codex_bin.is_some();
-    if tmux_changed {
-        crate::install::apply_tmux_settings(ctx)?;
-    }
+    apply_tmux(ctx, app)?;
     Ok(loaded.warnings)
+}
+
+/// Give the sessions server the current tmux settings unless they are already applied; a failed
+/// try is repeated on the next reload.
+fn apply_tmux(ctx: &Ctx, app: &mut App) -> Result<()> {
+    if app.tmux_applied.as_ref() == Some(&ctx.config.tmux) {
+        return Ok(());
+    }
+    app.tmux_applied = None;
+    crate::install::apply_tmux_settings(ctx)?;
+    app.tmux_applied = Some(ctx.config.tmux.clone());
+    Ok(())
 }
 
 fn warnings_text(w: &[String]) -> Option<String> {
@@ -146,7 +155,7 @@ pub fn run(mut ctx: Ctx) -> Result<()> {
     let data_every = Duration::from_millis(ctx.config.ui.refresh_ms);
     app.flash = warnings_text(&ctx.config_warnings);
     // tmux settings changed while the list was closed reach the running sessions now
-    if let Err(e) = crate::install::apply_tmux_settings(&ctx) {
+    if let Err(e) = apply_tmux(&ctx, &mut app) {
         app.flash = Some(format!("tmux settings: {e:#}"));
     }
     let mut seen = config_mtime(&ctx);

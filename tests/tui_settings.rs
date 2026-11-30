@@ -222,3 +222,23 @@ fn unchanged_edit_is_not_saved() {
     open(&mut a, "claude.extra_args");
     assert_eq!(a.on_key(code(KeyCode::Enter)), Action::None, "Enter on an untouched value must not re-split it");
 }
+
+#[test]
+fn failed_tmux_apply_is_retried_on_next_reload() {
+    let t = TestEnv::new();
+    let mut ctx = t.ctx();
+    let file = ctx.paths.config_file();
+    config::ensure_file(&file).unwrap();
+    let conf = ctx.paths.tmux_conf();
+    let _ = std::fs::remove_file(&conf);
+    std::fs::create_dir_all(&conf).unwrap(); // tmux.conf can't be written
+    let mut a = App::new(vec![], PathBuf::from("/"));
+    assert!(sessions::tui::save_setting(&mut ctx, &mut a, "tmux.mouse", Some(&Value::Bool(true))).is_err());
+    std::fs::remove_dir(&conf).unwrap();
+    let mut seen = sessions::tui::config_mtime(&ctx);
+    std::thread::sleep(std::time::Duration::from_millis(20));
+    let text = std::fs::read_to_string(&file).unwrap().replace("phone_tabs = 5", "phone_tabs = 4");
+    std::fs::write(&file, text).unwrap();
+    assert!(sessions::tui::reload_if_changed(&mut ctx, &mut a, &mut seen));
+    assert!(std::fs::read_to_string(&conf).unwrap().contains("set -g mouse on"), "tmux settings applied on retry");
+}

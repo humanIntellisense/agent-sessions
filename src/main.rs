@@ -238,7 +238,8 @@ fn run(cmd: Option<Cmd>) -> Result<i32> {
             Ok(if report.failed.is_empty() { 0 } else { 1 })
         }
         Some(Cmd::Sleep { names }) => {
-            println!("sleeping… (each session writes its hand-off notes, up to 5 minutes)");
+            let limit = sleep::duration_text(ctx.config.sleep.handoff_timeout_secs);
+            println!("sleeping… (each session writes its hand-off notes, up to {limit})");
             let outcomes = sleep::sleep_sessions(&ctx, names_opt(&names), &sleep::SleepTimings::from_config(&ctx.config))?;
             for o in &outcomes {
                 match &o.reason {

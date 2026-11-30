@@ -110,6 +110,7 @@ pub fn set_value(path: &Path, key: &str, value: &Value) -> Result<()> {
         t.decor_mut().set_prefix("\n");
         doc.insert(section, Item::Table(t));
     }
+    let inline = doc[section].is_inline_table();
     let table = doc[section]
         .as_table_like_mut()
         .ok_or_else(|| anyhow::anyhow!("{section} in {} is not a section", path.display()))?;
@@ -120,12 +121,17 @@ pub fn set_value(path: &Path, key: &str, value: &Value) -> Result<()> {
         }
         None => {
             table.insert(name, Item::Value(new));
-            if let Some(mut k) = table.key_mut(name) {
+            // comments can't go inside { … } (TOML 1.0)
+            if !inline && let Some(mut k) = table.key_mut(name) {
                 k.leaf_decor_mut().set_prefix(help_comment(setting));
             }
         }
     }
-    crate::fsutil::write_atomic(path, doc.to_string().as_bytes())
+    let out = doc.to_string();
+    if out.parse::<DocumentMut>().is_err() {
+        anyhow::bail!("{key}: saving would break {}; change it by hand", path.display());
+    }
+    crate::fsutil::write_atomic(path, out.as_bytes())
 }
 
 /// Put one setting back to its default in the file.
