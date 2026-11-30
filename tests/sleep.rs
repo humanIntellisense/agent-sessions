@@ -1,5 +1,6 @@
 mod common;
 use common::TestEnv;
+use sessions::store::Kind;
 use sessions::ops;
 use sessions::sleep::{self, SleepOutcome, SleepTimings};
 use sessions::status::{read_status, write_status, State, Status};
@@ -22,7 +23,7 @@ fn rec(t: &TestEnv, name: &str) -> sessions::store::SessionRecord {
 
 /// Create a session and wait until the fake reports it idle (SessionStart → done).
 fn ready(t: &TestEnv, ctx: &ops::Ctx, name: &str) -> sessions::store::SessionRecord {
-    let r = ops::create(ctx, name, &t.mkdir(name), None).unwrap();
+    let r = ops::create(ctx, Kind::Claude, name, &t.mkdir(name), None).unwrap();
     assert!(TestEnv::wait_until(Duration::from_secs(5), || read_status(&t.paths, &r.id)
         .is_some_and(|s| s.state == State::Done)));
     r

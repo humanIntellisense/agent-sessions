@@ -1,8 +1,8 @@
-use crate::claude::{claude_args, login_shell, shell_argv, Launch};
+use crate::agent::{find_program, launch_argv, login_shell, Launch};
 use crate::install::ensure_generated;
 use crate::paths::Paths;
 use crate::status::{read_status, remove_status, write_status, State, Status};
-use crate::store::{validate_name, SessionRecord, Store};
+use crate::store::{validate_name, Kind, SessionRecord, Store};
 use crate::tmux::Tmux;
 use anyhow::{anyhow, bail, Context, Result};
 use chrono::Utc;
@@ -17,6 +17,8 @@ pub struct Ctx {
     pub tmux: Tmux,
     pub shell: String,
     pub claude_bin: String,
+    /// None when codex is not installed: Codex sessions then cannot start.
+    pub codex_bin: Option<String>,
     pub sessions_bin: PathBuf,
     pub start_grace: Duration,
     pub extra_env: Vec<(String, String)>,
@@ -31,15 +33,20 @@ impl Ctx {
             .ok()
             .filter(|s| !s.is_empty())
             .or_else(|| {
-                crate::claude::find_claude(std::env::var_os("PATH").as_deref(), &home, &paths.claude_path_cache())
+                find_program("claude", std::env::var_os("PATH").as_deref(), &home, &paths.claude_path_cache())
                     .map(|p| p.display().to_string())
             })
             .unwrap_or_else(|| "claude".to_string());
+        let codex_bin = std::env::var("SESSIONS_CODEX_BIN").ok().filter(|s| !s.is_empty()).or_else(|| {
+            find_program("codex", std::env::var_os("PATH").as_deref(), &home, &paths.program_path_cache("codex"))
+                .map(|p| p.display().to_string())
+        });
         Ok(Ctx {
             paths,
             tmux,
             shell: login_shell(),
             claude_bin,
+            codex_bin,
             sessions_bin: std::env::current_exe().context("locating the sessions binary")?,
             start_grace: std::env::var("SESSIONS_START_GRACE_MS")
                 .ok()
@@ -74,13 +81,13 @@ fn spawn(ctx: &Ctx, rec: &SessionRecord, launch: &Launch) -> Result<()> {
     if !rec.dir.is_dir() {
         bail!("folder {} no longer exists", rec.dir.display());
     }
-    let args = claude_args(&ctx.claude_bin, &rec.name, launch, &ctx.paths.hooks_file());
+    let argv = launch_argv(ctx, rec, launch)?;
     let mut env = vec![
         ("SESSIONS_ID".to_string(), rec.id.clone()),
         ("SESSIONS_TMUX_SOCKET".to_string(), ctx.tmux.socket.clone()),
     ];
     env.extend(ctx.extra_env.iter().cloned());
-    ctx.tmux.new_session(&rec.name, &rec.dir, &env, &shell_argv(&ctx.shell, &args))
+    ctx.tmux.new_session(&rec.name, &rec.dir, &env, &argv)
 }
 
 fn set_error(ctx: &Ctx, id: &str, err: Option<String>) {
@@ -107,14 +114,21 @@ fn confirm(ctx: &Ctx, spawned: Vec<(String, String)>, results: &mut Vec<(String,
             set_error(ctx, &id, None);
             results.push((name, Ok(())));
         } else {
-            let msg = format!("claude ({}) exited right after starting", ctx.claude_bin);
+            let msg = format!("{name} exited right after starting");
             set_error(ctx, &id, Some(msg.clone()));
             results.push((name, Err(anyhow!(msg))));
         }
     }
 }
 
-pub fn create(ctx: &Ctx, name: &str, dir: &Path, prompt: Option<&str>) -> Result<SessionRecord> {
+pub fn create(ctx: &Ctx, kind: Kind, name: &str, dir: &Path, prompt: Option<&str>) -> Result<SessionRecord> {
+    // Checked before the record is saved, so a refusal leaves nothing behind.
+    if kind == Kind::Shell && prompt.is_some() {
+        bail!("shell sessions take no first task");
+    }
+    if kind == Kind::Codex && ctx.codex_bin.is_none() {
+        bail!("codex not found — install it or set SESSIONS_CODEX_BIN");
+    }
     ensure_generated(&ctx.paths, &ctx.sessions_bin)?;
     let dir = dir
         .canonicalize()
@@ -127,8 +141,9 @@ pub fn create(ctx: &Ctx, name: &str, dir: &Path, prompt: Option<&str>) -> Result
             id: uuid::Uuid::new_v4().to_string(),
             name: name.to_string(),
             dir: dir.clone(),
-            kind: Default::default(),
-            agent_session_id: uuid::Uuid::new_v4().to_string(),
+            kind,
+            // Claude takes the id we choose; Codex reports its own from its first hook.
+            agent_session_id: if kind == Kind::Claude { uuid::Uuid::new_v4().to_string() } else { String::new() },
             created_at: Utc::now(),
             last_restore_error: None,
             sleep: None,
@@ -137,6 +152,7 @@ pub fn create(ctx: &Ctx, name: &str, dir: &Path, prompt: Option<&str>) -> Result
         };
         s.sessions.push(rec.clone());
         s.push_recent_dir(&dir);
+        s.last_kind = kind;
         Ok(rec)
     })?;
     let launch = Launch::New { claude_id: rec.agent_session_id.clone(), prompt: prompt.map(str::to_string) };
@@ -161,21 +177,24 @@ pub fn start(ctx: &Ctx, name: &str, mode: StartMode) -> Result<()> {
 fn plan_launch(ctx: &Ctx, name: &str, mode: StartMode) -> Result<(SessionRecord, Launch)> {
     Store::update(&ctx.paths, |s| {
         let rec = s.find_mut(name).ok_or_else(|| anyhow!("no session named {name}"))?;
+        if rec.kind == Kind::Shell {
+            return Ok((rec.clone(), Launch::New { claude_id: String::new(), prompt: None }));
+        }
         let wake = mode == StartMode::Auto && rec.sleep.as_ref().is_some_and(|sl| sl.handoff_ok);
         let launch = if wake {
             let sl = rec.sleep.clone().expect("checked");
-            rec.agent_session_id = uuid::Uuid::new_v4().to_string();
+            rec.agent_session_id = fresh_id(rec.kind);
             rec.started = false;
             Launch::New {
                 claude_id: rec.agent_session_id.clone(),
                 prompt: Some(crate::sleep::wake_prompt(&sl.handoff_path, sl.was_working)),
             }
         } else if mode == StartMode::Fresh {
-            rec.agent_session_id = uuid::Uuid::new_v4().to_string();
+            rec.agent_session_id = fresh_id(rec.kind);
             rec.sleep = None;
             rec.started = false;
             Launch::New { claude_id: rec.agent_session_id.clone(), prompt: None }
-        } else if !rec.started {
+        } else if !rec.started || rec.agent_session_id.is_empty() {
             // Claude never got going under this id (e.g. the first start failed): create it.
             Launch::New { claude_id: rec.agent_session_id.clone(), prompt: None }
         } else {
@@ -183,6 +202,11 @@ fn plan_launch(ctx: &Ctx, name: &str, mode: StartMode) -> Result<(SessionRecord,
         };
         Ok((rec.clone(), launch))
     })
+}
+
+/// A new conversation id: ours for Claude, empty for Codex (it reports its own).
+fn fresh_id(kind: Kind) -> String {
+    if kind == Kind::Claude { uuid::Uuid::new_v4().to_string() } else { String::new() }
 }
 
 pub fn start_many(ctx: &Ctx, names: &[String], mode: StartMode) -> Vec<(String, Result<()>)> {

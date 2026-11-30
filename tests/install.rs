@@ -103,32 +103,32 @@ fn exe(p: &Path) {
 
 #[test]
 fn find_claude_on_path_caches_it_for_boot() {
-    use sessions::claude::find_claude;
+    use sessions::agent::find_program;
     let d = tempfile::tempdir().unwrap();
     let bin = d.path().join("bin");
     let home = d.path().join("home");
     let cache = d.path().join("cfg/claude-path");
     exe(&bin.join("claude"));
     let path_var = format!("/nonexistent:{}", bin.display());
-    assert_eq!(find_claude(Some(path_var.as_ref()), &home, &cache), Some(bin.join("claude")));
+    assert_eq!(find_program("claude", Some(path_var.as_ref()), &home, &cache), Some(bin.join("claude")));
     assert_eq!(std::fs::read_to_string(&cache).unwrap().trim(), bin.join("claude").display().to_string());
     // at boot PATH is minimal: the cached path is used
-    assert_eq!(find_claude(Some("/usr/bin:/bin".as_ref()), &home, &cache), Some(bin.join("claude")));
+    assert_eq!(find_program("claude", Some("/usr/bin:/bin".as_ref()), &home, &cache), Some(bin.join("claude")));
 }
 
 #[test]
 fn find_claude_falls_back_to_common_locations() {
-    use sessions::claude::find_claude;
+    use sessions::agent::find_program;
     let d = tempfile::tempdir().unwrap();
     let home = d.path().join("home");
     let cache = d.path().join("cfg/claude-path");
-    assert_eq!(find_claude(Some("/nonexistent".as_ref()), &home, &cache), None);
+    assert_eq!(find_program("claude", Some("/nonexistent".as_ref()), &home, &cache), None);
     exe(&home.join(".local/bin/claude"));
-    assert_eq!(find_claude(Some("/nonexistent".as_ref()), &home, &cache), Some(home.join(".local/bin/claude")));
+    assert_eq!(find_program("claude", Some("/nonexistent".as_ref()), &home, &cache), Some(home.join(".local/bin/claude")));
 }
 
 #[test]
 fn login_shell_is_an_existing_program() {
-    let sh = sessions::claude::login_shell();
+    let sh = sessions::agent::login_shell();
     assert!(Path::new(&sh).is_absolute() && Path::new(&sh).exists(), "{sh}");
 }

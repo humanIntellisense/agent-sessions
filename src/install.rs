@@ -211,14 +211,14 @@ fn write_crontab(contents: &str) -> Result<()> {
 pub fn install(paths: &Paths, bin: &Path) -> Result<Autostart> {
     ensure_generated(paths, bin)?;
     let home = home()?;
-    match crate::claude::find_claude(std::env::var_os("PATH").as_deref(), &home, &paths.claude_path_cache()) {
+    match crate::agent::find_program("claude", std::env::var_os("PATH").as_deref(), &home, &paths.claude_path_cache()) {
         Some(p) => println!("Claude Code: {} (remembered for starts at boot)", p.display()),
         None => println!(
             "Warning: could not find the claude program. Run `sessions install` from a shell where `claude` works, \
              or set SESSIONS_CLAUDE_BIN."
         ),
     }
-    println!("Shell for sessions: {}", crate::claude::login_shell());
+    println!("Shell for sessions: {}", crate::agent::login_shell());
     let method = detect_autostart();
     match &method {
         Autostart::Systemd => {

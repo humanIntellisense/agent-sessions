@@ -1,5 +1,6 @@
 mod common;
 use common::TestEnv;
+use sessions::store::Kind;
 use sessions::ops::{self, StartMode};
 use sessions::status::{read_status, write_status, State, Status};
 use sessions::store::Store;
@@ -20,7 +21,7 @@ fn create_starts_with_session_id_and_name() {
     let t = TestEnv::new();
     let ctx = t.ctx();
     let dir = t.mkdir("infra");
-    let r = ops::create(&ctx, "server-admin", &dir, None).unwrap();
+    let r = ops::create(&ctx, Kind::Claude, "server-admin", &dir, None).unwrap();
     let l = launches(&t, &r.id, 1);
     let args: Vec<&str> = l[0].lines().collect();
     assert_eq!(&args[0..2], ["--session-id", r.agent_session_id.as_str()]);
@@ -35,7 +36,7 @@ fn create_starts_with_session_id_and_name() {
 #[test]
 fn create_with_prompt_passes_it() {
     let t = TestEnv::new();
-    let r = ops::create(&t.ctx(), "p", &t.mkdir("p"), Some("fix the tests")).unwrap();
+    let r = ops::create(&t.ctx(), Kind::Claude, "p", &t.mkdir("p"), Some("fix the tests")).unwrap();
     let l = launches(&t, &r.id, 1);
     assert!(l[0].lines().any(|x| x == "fix the tests"));
 }
@@ -44,10 +45,10 @@ fn create_with_prompt_passes_it() {
 fn create_rejects_bad_name_and_missing_dir() {
     let t = TestEnv::new();
     let ctx = t.ctx();
-    assert!(ops::create(&ctx, "bad name", &t.mkdir("a"), None).is_err());
-    assert!(ops::create(&ctx, "ok", &t.root.path().join("nope"), None).is_err());
-    ops::create(&ctx, "dup", &t.mkdir("b"), None).unwrap();
-    assert!(ops::create(&ctx, "dup", &t.mkdir("c"), None).is_err());
+    assert!(ops::create(&ctx, Kind::Claude, "bad name", &t.mkdir("a"), None).is_err());
+    assert!(ops::create(&ctx, Kind::Claude, "ok", &t.root.path().join("nope"), None).is_err());
+    ops::create(&ctx, Kind::Claude, "dup", &t.mkdir("b"), None).unwrap();
+    assert!(ops::create(&ctx, Kind::Claude, "dup", &t.mkdir("c"), None).is_err());
     assert_eq!(Store::load(&t.paths).unwrap().sessions.len(), 1);
 }
 
@@ -55,7 +56,7 @@ fn create_rejects_bad_name_and_missing_dir() {
 fn restore_resumes_with_saved_id() {
     let t = TestEnv::new();
     let ctx = t.ctx();
-    let r = ops::create(&ctx, "a", &t.mkdir("a"), None).unwrap();
+    let r = ops::create(&ctx, Kind::Claude, "a", &t.mkdir("a"), None).unwrap();
     launches(&t, &r.id, 1);
     t.tmux.kill_server();
     let report = ops::restore_all(&ctx);
@@ -69,7 +70,7 @@ fn restore_resumes_with_saved_id() {
 fn restore_marks_interrupted() {
     let t = TestEnv::new();
     let ctx = t.ctx();
-    let r = ops::create(&ctx, "a", &t.mkdir("a"), None).unwrap();
+    let r = ops::create(&ctx, Kind::Claude, "a", &t.mkdir("a"), None).unwrap();
     launches(&t, &r.id, 1);
     t.tmux.kill_server();
     write_status(&t.paths, &r.id, &Status::new(State::Working)).unwrap();
@@ -81,7 +82,7 @@ fn restore_marks_interrupted() {
 fn clean_stop_is_not_interrupted() {
     let t = TestEnv::new();
     let ctx = t.ctx();
-    let r = ops::create(&ctx, "a", &t.mkdir("a"), None).unwrap();
+    let r = ops::create(&ctx, Kind::Claude, "a", &t.mkdir("a"), None).unwrap();
     launches(&t, &r.id, 1);
     t.tmux.kill_server();
     write_status(&t.paths, &r.id, &Status::new(State::Done)).unwrap();
@@ -94,8 +95,8 @@ fn restore_missing_dir_is_reported_others_start() {
     let t = TestEnv::new();
     let ctx = t.ctx();
     let gone = t.mkdir("gone");
-    ops::create(&ctx, "gone", &gone, None).unwrap();
-    ops::create(&ctx, "kept", &t.mkdir("kept"), None).unwrap();
+    ops::create(&ctx, Kind::Claude, "gone", &gone, None).unwrap();
+    ops::create(&ctx, Kind::Claude, "kept", &t.mkdir("kept"), None).unwrap();
     t.tmux.kill_server();
     std::fs::remove_dir_all(&gone).unwrap();
     let report = ops::restore_all(&ctx);
@@ -111,7 +112,7 @@ fn restore_missing_dir_is_reported_others_start() {
 fn failed_resume_sets_error() {
     let t = TestEnv::new();
     let ctx = t.ctx();
-    ops::create(&ctx, "a", &t.mkdir("a"), None).unwrap();
+    ops::create(&ctx, Kind::Claude, "a", &t.mkdir("a"), None).unwrap();
     t.tmux.kill_server();
     Store::update(&t.paths, |s| {
         s.find_mut("a").unwrap().agent_session_id = "missing-x".into();
@@ -135,7 +136,7 @@ fn failed_resume_sets_error() {
 fn fresh_start_gets_new_claude_id() {
     let t = TestEnv::new();
     let ctx = t.ctx();
-    let r = ops::create(&ctx, "a", &t.mkdir("a"), None).unwrap();
+    let r = ops::create(&ctx, Kind::Claude, "a", &t.mkdir("a"), None).unwrap();
     launches(&t, &r.id, 1);
     t.tmux.kill_server();
     ops::start(&ctx, "a", StartMode::Fresh).unwrap();
@@ -150,7 +151,7 @@ fn fresh_start_gets_new_claude_id() {
 fn start_running_is_noop() {
     let t = TestEnv::new();
     let ctx = t.ctx();
-    let r = ops::create(&ctx, "a", &t.mkdir("a"), None).unwrap();
+    let r = ops::create(&ctx, Kind::Claude, "a", &t.mkdir("a"), None).unwrap();
     ops::start(&ctx, "a", StartMode::Auto).unwrap();
     std::thread::sleep(Duration::from_millis(300));
     assert_eq!(t.log(&r.id).matches("---").count(), 1);
@@ -160,7 +161,7 @@ fn start_running_is_noop() {
 fn delete_removes_record_and_session() {
     let t = TestEnv::new();
     let ctx = t.ctx();
-    let r = ops::create(&ctx, "a", &t.mkdir("a"), None).unwrap();
+    let r = ops::create(&ctx, Kind::Claude, "a", &t.mkdir("a"), None).unwrap();
     write_status(&t.paths, &r.id, &Status::new(State::Done)).unwrap();
     ops::delete(&ctx, "a").unwrap();
     assert!(!ops::running(&ctx).contains("a"));
@@ -172,8 +173,8 @@ fn delete_removes_record_and_session() {
 fn rename_idle_types_rename_busy_sets_pending() {
     let t = TestEnv::new();
     let ctx = t.ctx();
-    let a = ops::create(&ctx, "a", &t.mkdir("a"), None).unwrap();
-    let b = ops::create(&ctx, "b", &t.mkdir("b"), None).unwrap();
+    let a = ops::create(&ctx, Kind::Claude, "a", &t.mkdir("a"), None).unwrap();
+    let b = ops::create(&ctx, Kind::Claude, "b", &t.mkdir("b"), None).unwrap();
     launches(&t, &a.id, 1);
     launches(&t, &b.id, 1);
     write_status(&t.paths, &a.id, &Status::new(State::Done)).unwrap();
@@ -197,7 +198,7 @@ fn trust_prompt_shows_as_waiting() {
     let t = TestEnv::new();
     let mut ctx = t.ctx();
     ctx.extra_env.push(("FAKE_TRUST".into(), "1".into()));
-    ops::create(&ctx, "new-folder", &t.mkdir("nf"), None).unwrap();
+    ops::create(&ctx, Kind::Claude, "new-folder", &t.mkdir("nf"), None).unwrap();
     let (rows, _) = ops::load_rows(&ctx).unwrap();
     assert_eq!(rows[0].state, State::Waiting);
     assert!(rows[0].message.as_deref().unwrap().contains("trust this folder"));
@@ -207,7 +208,7 @@ fn trust_prompt_shows_as_waiting() {
 fn failed_tmux_rename_leaves_store_unchanged() {
     let t = TestEnv::new();
     let ctx = t.ctx();
-    ops::create(&ctx, "a", &t.mkdir("a"), None).unwrap();
+    ops::create(&ctx, Kind::Claude, "a", &t.mkdir("a"), None).unwrap();
     // a tmux session not known to the store occupies the target name, so tmux refuses
     t.tmux.new_session("b", t.root.path(), &[], &["cat".to_string()]).unwrap();
     assert!(ops::rename(&ctx, "a", "b").is_err());
@@ -220,7 +221,7 @@ fn dotted_name_is_rejected_before_anything_starts() {
     // tmux before 3.5 renames "example.com" to "example_com", so such a session could never be found
     let t = TestEnv::new();
     let ctx = t.ctx();
-    let err = ops::create(&ctx, "example.com", &t.mkdir("example.com"), None).unwrap_err();
+    let err = ops::create(&ctx, Kind::Claude, "example.com", &t.mkdir("example.com"), None).unwrap_err();
     assert!(format!("{err:#}").contains("letters, digits"), "{err:#}");
     assert!(ops::running(&ctx).is_empty());
     assert!(Store::load(&t.paths).unwrap().sessions.is_empty());
@@ -232,7 +233,7 @@ fn retry_after_failed_first_start_creates_not_resumes() {
     let ctx = t.ctx();
     std::fs::create_dir_all(t.root.path().join("log")).unwrap();
     std::fs::write(t.root.path().join("log/fail-once"), "").unwrap();
-    assert!(ops::create(&ctx, "a", &t.mkdir("a"), None).is_err());
+    assert!(ops::create(&ctx, Kind::Claude, "a", &t.mkdir("a"), None).is_err());
     let r = rec(&t, "a");
     ops::start(&ctx, "a", StartMode::Auto).unwrap();
     let l = t.launch_args(&r.id);
@@ -249,7 +250,7 @@ fn retry_after_failed_first_start_creates_not_resumes() {
 fn restore_interrupted_keeps_transcript_path() {
     let t = TestEnv::new();
     let ctx = t.ctx();
-    let r = ops::create(&ctx, "a", &t.mkdir("a"), None).unwrap();
+    let r = ops::create(&ctx, Kind::Claude, "a", &t.mkdir("a"), None).unwrap();
     t.tmux.kill_server();
     let st = Status { transcript_path: Some("/t/a.jsonl".into()), ..Status::new(State::Working) };
     write_status(&t.paths, &r.id, &st).unwrap();
@@ -261,4 +262,74 @@ fn restore_interrupted_keeps_transcript_path() {
     };
     assert!(report_status.interrupted);
     assert_eq!(report_status.transcript_path.as_deref(), Some(std::path::Path::new("/t/a.jsonl")));
+}
+
+#[test]
+fn create_codex_runs_fake_codex() {
+    let t = TestEnv::new();
+    let dir = t.mkdir("cx");
+    let r = ops::create(&t.ctx(), Kind::Codex, "cx1", &dir, Some("hello")).unwrap();
+    let l = launches(&t, &r.id, 1);
+    assert!(l[0].lines().any(|x| x.starts_with("sandbox_workspace_write.writable_roots=")), "{}", l[0]);
+    assert!(l[0].lines().any(|x| x == "hello"));
+    assert!(l[0].contains(&format!("pwd={}", dir.display())));
+    assert_eq!(rec(&t, "cx1").kind, Kind::Codex);
+    assert_eq!(rec(&t, "cx1").agent_session_id, "");
+}
+
+#[test]
+fn create_shell_runs_shell_in_dir() {
+    let t = TestEnv::new();
+    let ctx = t.ctx();
+    let dir = t.mkdir("sh");
+    ops::create(&ctx, Kind::Shell, "shell1", &dir, None).unwrap();
+    assert!(ops::running(&ctx).contains("shell1"));
+    let out = std::process::Command::new("tmux")
+        .args(["-L", &ctx.tmux.socket, "display", "-p", "-t", "=shell1:", "#{pane_current_path}"])
+        .output()
+        .unwrap();
+    assert_eq!(String::from_utf8_lossy(&out.stdout).trim(), dir.display().to_string());
+}
+
+#[test]
+fn shell_rejects_prompt() {
+    let t = TestEnv::new();
+    assert!(ops::create(&t.ctx(), Kind::Shell, "s", &t.mkdir("s"), Some("x")).is_err());
+    assert!(Store::load(&t.paths).unwrap().find("s").is_none());
+}
+
+#[test]
+fn codex_missing_is_clean_error() {
+    let t = TestEnv::new();
+    let mut ctx = t.ctx();
+    ctx.codex_bin = None;
+    let err = ops::create(&ctx, Kind::Codex, "c", &t.mkdir("c"), None).unwrap_err();
+    assert!(format!("{err:#}").contains("codex not found"));
+    assert!(Store::load(&t.paths).unwrap().find("c").is_none());
+}
+
+#[test]
+fn codex_restart_before_first_hook_starts_new() {
+    let t = TestEnv::new();
+    let ctx = t.ctx();
+    let r = ops::create(&ctx, Kind::Codex, "c", &t.mkdir("c"), None).unwrap();
+    launches(&t, &r.id, 1);
+    ctx.tmux.kill_session("c").unwrap();
+    Store::update(&t.paths, |s| {
+        let r = s.find_mut("c").unwrap();
+        r.started = false;
+        r.agent_session_id = String::new();
+        Ok(())
+    })
+    .unwrap();
+    ops::start(&ctx, "c", StartMode::Resume).unwrap();
+    let l = launches(&t, &r.id, 2);
+    assert!(!l[1].lines().any(|x| x == "resume"), "{}", l[1]);
+}
+
+#[test]
+fn create_sets_last_kind() {
+    let t = TestEnv::new();
+    ops::create(&t.ctx(), Kind::Shell, "s", &t.mkdir("s"), None).unwrap();
+    assert_eq!(Store::load(&t.paths).unwrap().last_kind, Kind::Shell);
 }

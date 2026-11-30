@@ -45,7 +45,11 @@ impl Paths {
     }
     /// Where the claude program was last found, for boot-time starts with a minimal PATH.
     pub fn claude_path_cache(&self) -> PathBuf {
-        self.config_dir.join("claude-path")
+        self.program_path_cache("claude")
+    }
+    /// Where a program (`claude`, `codex`) was last found.
+    pub fn program_path_cache(&self, name: &str) -> PathBuf {
+        self.config_dir.join(format!("{name}-path"))
     }
     pub fn status_dir(&self) -> PathBuf {
         self.state_dir.join("status")

@@ -35,6 +35,10 @@ impl TestEnv {
         concat!(env!("CARGO_MANIFEST_DIR"), "/tests/fixtures/fake-claude.sh").to_string()
     }
 
+    pub fn fake_codex() -> String {
+        concat!(env!("CARGO_MANIFEST_DIR"), "/tests/fixtures/fake-codex.sh").to_string()
+    }
+
     pub fn log_path(&self, id: &str) -> PathBuf {
         self.root.path().join("log").join(format!("{id}.log"))
     }
@@ -68,6 +72,7 @@ impl TestEnv {
             tmux: self.tmux.clone(),
             shell: "/bin/sh".to_string(),
             claude_bin: TestEnv::fake_claude(),
+            codex_bin: Some(TestEnv::fake_codex()),
             sessions_bin: PathBuf::from(env!("CARGO_BIN_EXE_sessions")),
             start_grace: Duration::from_millis(1000),
             extra_env: self.env.clone(),

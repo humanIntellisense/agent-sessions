@@ -1,6 +1,6 @@
 mod common;
 use common::TestEnv;
-use sessions::claude::{claude_args, shell_argv, Launch};
+use sessions::agent::{claude_args, shell_argv, Launch};
 use std::path::Path;
 use std::time::Duration;
 

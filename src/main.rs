@@ -96,7 +96,7 @@ fn run(cmd: Option<Cmd>) -> Result<i32> {
                 Some(d) => d,
                 None => std::env::current_dir()?,
             };
-            ops::create(&ctx, &name, &dir, prompt.as_deref())?;
+            ops::create(&ctx, sessions::store::Kind::Claude, &name, &dir, prompt.as_deref())?;
             println!("started {name}");
             if then_attach { attach(&ctx, &name) } else { Ok(0) }
         }

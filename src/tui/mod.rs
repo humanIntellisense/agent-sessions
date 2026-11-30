@@ -137,7 +137,7 @@ fn perform(
         }
         Action::Create { name, dir, prompt, attach: then_attach } => {
             busy(term, app, format!("starting {name}…"), pv)?;
-            match ops::create(ctx, &name, &dir, prompt.as_deref()) {
+            match ops::create(ctx, crate::store::Kind::Claude, &name, &dir, prompt.as_deref()) {
                 Ok(_) if then_attach => report(app, attach(term, ctx, &name)),
                 Ok(_) => app.flash = Some(format!("{name} started")),
                 Err(e) => {
