@@ -234,10 +234,15 @@ fn config_reset_without_yes_needs_an_answer() {
 #[test]
 fn config_edit_runs_editor() {
     let t = TestEnv::new();
+    // a stand-in editor that works with GNU and BSD (macOS) tools alike
+    let ed = t.root.path().join("ed.sh");
+    std::fs::write(&ed, "#!/bin/sh\nsed 's/phone_tabs = 5/phone_tabs = 4/' \"$1\" > \"$1.tmp\" && mv \"$1.tmp\" \"$1\"\n").unwrap();
+    use std::os::unix::fs::PermissionsExt;
+    std::fs::set_permissions(&ed, std::fs::Permissions::from_mode(0o755)).unwrap();
     let o = Command::new(env!("CARGO_BIN_EXE_sessions"))
         .args(["config", "edit"])
         .envs(t.env.iter().cloned())
-        .env("VISUAL", "sed -i s/phone_tabs\\ =\\ 5/phone_tabs\\ =\\ 4/")
+        .env("VISUAL", &ed)
         .output()
         .unwrap();
     assert!(o.status.success(), "{}", String::from_utf8_lossy(&o.stderr));
