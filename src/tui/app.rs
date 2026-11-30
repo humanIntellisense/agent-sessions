@@ -22,6 +22,7 @@ pub enum Mode {
     Confirm(Confirm),
     Rename { old: String, input: LineInput, error: Option<String> },
     New(NewFlow),
+    Settings(super::settings::SettingsView),
 }
 
 #[derive(Debug, Clone, PartialEq)]
@@ -56,6 +57,8 @@ pub struct App {
     pub config: crate::config::Config,
     /// Colours built from `config.theme`.
     pub theme: crate::tui::ui::Theme,
+    /// List keys built from `config.keys`.
+    pub keys: super::keymap::Keymap,
     quit_armed: bool,
 }
 
@@ -67,6 +70,7 @@ impl App {
     /// Use new settings (at start and whenever sessions.conf changes).
     pub fn set_config(&mut self, config: crate::config::Config) {
         self.theme = crate::tui::ui::Theme::from_config(&config.theme);
+        self.keys = super::keymap::Keymap::new(&config.keys);
         self.config = config;
     }
 
@@ -94,6 +98,7 @@ impl App {
             last_kind: Default::default(),
             config: Default::default(),
             theme: Default::default(),
+            keys: Default::default(),
             codex_available: true,
             quit_armed: false,
         }
@@ -144,6 +149,12 @@ impl App {
         match mode {
             Mode::List => self.on_list_key(key),
             Mode::Help => Action::None,
+            Mode::Settings(view) => {
+                if key.code != KeyCode::Esc {
+                    self.mode = Mode::Settings(view);
+                }
+                Action::None
+            }
             Mode::Filter => {
                 match key.code {
                     KeyCode::Esc => self.filter.clear(),
@@ -209,53 +220,70 @@ impl App {
     }
 
     fn on_list_key(&mut self, key: KeyEvent) -> Action {
+        use super::keymap::ListAction as A;
+        let action = self.keys.action(&key);
         let armed = std::mem::take(&mut self.quit_armed);
-        if key.code == KeyCode::Char('q') && self.sleeping && !armed {
+        if action == Some(A::Quit) && self.sleeping && !armed {
             self.quit_armed = true;
-            self.flash = Some("still sleeping sessions — q again quits and leaves them half-done".into());
+            let q = self.keys.label(A::Quit);
+            self.flash = Some(format!("still sleeping sessions — {q} again quits and leaves them half-done"));
             return Action::None;
         }
         let n = self.visible_rows().len();
         let row = self.selected_row().cloned();
         match key.code {
-            KeyCode::Char('j') | KeyCode::Down => {
-                if self.selected + 1 < n {
-                    self.selected += 1;
-                }
-            }
-            KeyCode::Char('k') | KeyCode::Up => self.selected = self.selected.saturating_sub(1),
+            KeyCode::Down => return self.list_action(A::Down, n, row),
+            KeyCode::Up => return self.list_action(A::Up, n, row),
             KeyCode::Enter => return row.map(|r| App::open(&r)).unwrap_or(Action::None),
-            KeyCode::Char(c @ '1'..='9') => {
+            KeyCode::Char(c @ '1'..='9') if !key.modifiers.contains(KeyModifiers::CONTROL) => {
                 let i = c as usize - '1' as usize;
                 if let Some(r) = self.visible_rows().get(i).copied().cloned() {
                     self.selected = i;
                     return App::open(&r);
                 }
+                return Action::None;
             }
-            KeyCode::Char('n') => {
+            _ => {}
+        }
+        match action {
+            Some(a) => self.list_action(a, n, row),
+            None => Action::None,
+        }
+    }
+
+    fn list_action(&mut self, action: super::keymap::ListAction, n: usize, row: Option<Row>) -> Action {
+        use super::keymap::ListAction as A;
+        match action {
+            A::Down => {
+                if self.selected + 1 < n {
+                    self.selected += 1;
+                }
+            }
+            A::Up => self.selected = self.selected.saturating_sub(1),
+            A::New => {
                 self.mode = Mode::New(NewFlow::start(&self.recent_dirs, &self.cwd, self.preferred_kind(), self.codex_available))
             }
-            KeyCode::Char('r') => {
+            A::Rename => {
                 if let Some(r) = row {
                     self.mode = Mode::Rename { input: LineInput::new(&r.name), old: r.name, error: None };
                 }
             }
-            KeyCode::Char('d') => {
+            A::Delete => {
                 if let Some(r) = row {
                     self.mode = Mode::Confirm(Confirm::Delete(r.name));
                 }
             }
-            KeyCode::Char(c @ ('s' | 'S')) => {
+            A::Start | A::StartFresh => {
                 if let Some(r) = row {
                     if is_running(r.state) {
                         self.flash = Some(format!("{} is already running", r.name));
                     } else {
-                        let mode = if c == 's' { StartMode::Auto } else { StartMode::Fresh };
+                        let mode = if action == A::Start { StartMode::Auto } else { StartMode::Fresh };
                         return Action::Start { name: r.name, mode, attach: false };
                     }
                 }
             }
-            KeyCode::Char('z') => {
+            A::Sleep => {
                 if let Some(r) = row {
                     if is_running(r.state) {
                         self.mode = Mode::Confirm(Confirm::Sleep(vec![r.name]));
@@ -264,11 +292,11 @@ impl App {
                     }
                 }
             }
-            KeyCode::Char('Z') => self.mode = Mode::Confirm(Confirm::Sleep(vec![])),
-            KeyCode::Char('/') => self.mode = Mode::Filter,
-            KeyCode::Char('?') => self.mode = Mode::Help,
-            KeyCode::Char('q') => return Action::Quit,
-            _ => {}
+            A::SleepAll => self.mode = Mode::Confirm(Confirm::Sleep(vec![])),
+            A::Filter => self.mode = Mode::Filter,
+            A::Help => self.mode = Mode::Help,
+            A::Settings => self.mode = Mode::Settings(Default::default()),
+            A::Quit => return Action::Quit,
         }
         Action::None
     }

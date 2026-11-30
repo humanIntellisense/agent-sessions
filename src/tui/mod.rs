@@ -2,7 +2,9 @@
 pub mod app;
 pub mod colors;
 pub mod input;
+pub mod keymap;
 pub mod newflow;
+pub mod settings;
 pub mod ui;
 
 use crate::ops::{self, Ctx};

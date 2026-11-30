@@ -206,7 +206,12 @@ fn draw_list(f: &mut Frame, app: &App, area: Rect, max_tabs: Option<usize>) {
     let t = &app.theme;
     let rows = app.visible_rows();
     if rows.is_empty() {
-        let msg = if app.rows.is_empty() { "No sessions yet — press n to create one." } else { "No sessions match the filter." };
+        let new_key = app.keys.label(super::keymap::ListAction::New);
+        let msg = if app.rows.is_empty() {
+            format!("No sessions yet — press {new_key} to create one.")
+        } else {
+            "No sessions match the filter.".to_string()
+        };
         let p = Paragraph::new(truncate(&format!(" {msg}"), area.width as usize)).style(Style::default().fg(t.muted));
         f.render_widget(p, area);
         return;
@@ -257,26 +262,32 @@ fn status_line(app: &App) -> Option<(String, Style)> {
     }
 }
 
-const HELP: &[(&str, &str)] = &[
-    ("j/k ↑/↓", "move"),
-    ("Enter", "attach (starts it if stopped)"),
-    ("1–9", "attach to row N"),
-    ("n", "new session"),
-    ("r", "rename"),
-    ("d", "delete (y to confirm)"),
-    ("s", "start stopped / wake asleep"),
-    ("S", "start fresh (new conversation)"),
-    ("z / Z", "sleep selected / all (y)"),
-    ("/", "filter by name"),
-    ("?", "this help"),
-    ("q", "quit (sessions keep running)"),
-    ("Ctrl+Q", "inside a session: back to the list"),
-    ("marks", "cx = Codex, $ = shell"),
-];
+fn help_lines(app: &App) -> Vec<(String, &'static str)> {
+    use super::keymap::ListAction as A;
+    let k = |a| app.keys.label(a);
+    let detach = crate::tui::keymap::parse_key(&app.config.tmux.detach_key).map(|s| s.label()).unwrap_or_default();
+    vec![
+        (format!("{}/{} ↑/↓", k(A::Down), k(A::Up)), "move"),
+        ("Enter".into(), "attach (starts it if stopped)"),
+        ("1–9".into(), "attach to row N"),
+        (k(A::New), "new session"),
+        (k(A::Rename), "rename"),
+        (k(A::Delete), "delete (y to confirm)"),
+        (k(A::Start), "start stopped / wake asleep"),
+        (k(A::StartFresh), "start fresh (new conversation)"),
+        (format!("{} / {}", k(A::Sleep), k(A::SleepAll)), "sleep selected / all (y)"),
+        (k(A::Filter), "filter by name"),
+        (k(A::Settings), "settings"),
+        (k(A::Help), "this help"),
+        (k(A::Quit), "quit (sessions keep running)"),
+        (detach, "inside a session: back to the list"),
+        ("marks".into(), "cx = Codex, $ = shell"),
+    ]
+}
 
-fn draw_help(f: &mut Frame, area: Rect) {
+fn draw_help(f: &mut Frame, app: &App, area: Rect) {
     let mut lines = vec![Line::from(Span::styled(" keys", Style::default().add_modifier(Modifier::BOLD)))];
-    for (k, d) in HELP {
+    for (k, d) in help_lines(app) {
         let text = format!(" {k:<8} {d}");
         lines.push(Line::from(truncate(&text, area.width as usize)));
     }
@@ -295,7 +306,11 @@ pub fn draw(f: &mut Frame, app: &App, preview: Option<&str>) {
         return;
     }
     if matches!(app.mode, Mode::Help) {
-        draw_help(f, area);
+        draw_help(f, app, area);
+        return;
+    }
+    if let Mode::Settings(view) = &app.mode {
+        super::settings::draw(f, area, app, view);
         return;
     }
     if let Mode::New(flow) = &app.mode {
@@ -331,9 +346,18 @@ pub fn draw(f: &mut Frame, app: &App, preview: Option<&str>) {
     if let Some((text, style)) = status_line(app) {
         f.render_widget(Paragraph::new(truncate(&format!(" {text}"), w)).style(style), status);
     }
-    let mut keys = String::from(" ↵ attach  n new  r rename  d delete  ? help");
-    if w >= keys.chars().count() + 9 {
-        keys.push_str("  z sleep");
+    let km = &app.keys;
+    use super::keymap::ListAction as A;
+    let mut keys = format!(
+        " ↵ attach  {} new  {} rename  {} delete  {} help",
+        km.label(A::New),
+        km.label(A::Rename),
+        km.label(A::Delete),
+        km.label(A::Help)
+    );
+    let sleep = format!("  {} sleep", km.label(A::Sleep));
+    if w >= keys.chars().count() + sleep.chars().count() {
+        keys.push_str(&sleep);
     }
     f.render_widget(Paragraph::new(truncate(&keys, w)).style(Style::default().fg(t.muted)), footer);
 }

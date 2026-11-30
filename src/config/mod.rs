@@ -365,6 +365,11 @@ pub fn check(setting: &Setting, item: &toml_edit::Item) -> Result<Value, String>
             }
             if setting.key == "tmux.detach_key" {
                 crate::install::tmux_key(&t)?;
+            } else {
+                let spec = crate::tui::keymap::parse_key(&t)?;
+                if let Some(why) = crate::tui::keymap::reserved(setting.key, &spec) {
+                    return Err(why);
+                }
             }
             Ok(Value::Text(t))
         }
@@ -450,5 +455,9 @@ fn load_str(raw: &str, path: &Path) -> Loaded {
             }
         }
     }
-    Loaded { config: Config::from_values(&values), warnings }
+    let mut config = Config::from_values(&values);
+    let (keys, key_warnings) = crate::tui::keymap::validate_keys(&config.keys);
+    config.keys = keys;
+    warnings.extend(key_warnings);
+    Loaded { config, warnings }
 }

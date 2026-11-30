@@ -477,3 +477,116 @@ fn default_kind_setting() {
     a.on_key(key('n'));
     assert!(matches!(&a.mode, Mode::New(NewFlow::Type { highlighted: Kind::Shell, .. })), "last is the default");
 }
+
+// ---- keys (config Task 6) ----
+use sessions::tui::keymap::{parse_key, validate_keys, KeySpec};
+
+fn ctrl(c: char) -> KeyEvent {
+    KeyEvent::new(KeyCode::Char(c), KeyModifiers::CONTROL)
+}
+
+#[test]
+fn parse_key_forms() {
+    assert_eq!(parse_key("n"), Ok(KeySpec { code: KeyCode::Char('n'), ctrl: false }));
+    assert_eq!(parse_key("S"), Ok(KeySpec { code: KeyCode::Char('S'), ctrl: false }));
+    assert_eq!(parse_key("ctrl+s"), Ok(KeySpec { code: KeyCode::Char('s'), ctrl: true }));
+    assert_eq!(parse_key("Ctrl+S"), Ok(KeySpec { code: KeyCode::Char('s'), ctrl: true }));
+    assert_eq!(parse_key("tab"), Ok(KeySpec { code: KeyCode::Tab, ctrl: false }));
+    assert_eq!(parse_key("up"), Ok(KeySpec { code: KeyCode::Up, ctrl: false }));
+    assert!(parse_key("").is_err());
+    assert!(parse_key("nn").is_err());
+    assert!(parse_key("hyper+x").is_err());
+    assert_eq!(parse_key("ctrl+s").unwrap().label(), "Ctrl+S");
+    assert_eq!(parse_key("n").unwrap().label(), "n");
+    assert!(parse_key("ctrl+s").unwrap().matches(&ctrl('s')));
+    assert!(!parse_key("s").unwrap().matches(&ctrl('s')));
+    assert!(parse_key("S").unwrap().matches(&KeyEvent::new(KeyCode::Char('S'), KeyModifiers::SHIFT)));
+}
+
+#[test]
+fn rebound_new_key() {
+    let mut a = app();
+    let mut c = a.config.clone();
+    c.keys.new = "a".into();
+    a.set_config(c);
+    a.on_key(key('n'));
+    assert!(matches!(a.mode, Mode::List), "n no longer opens the flow");
+    a.on_key(key('a'));
+    assert!(matches!(a.mode, Mode::New(_)));
+}
+
+#[test]
+fn rebound_quit_and_move_keys() {
+    let mut a = app();
+    let mut c = a.config.clone();
+    c.keys.quit = "x".into();
+    c.keys.down = "ctrl+n".into();
+    a.set_config(c);
+    assert_eq!(a.on_key(key('q')), Action::None);
+    a.on_key(ctrl('n'));
+    assert_eq!(a.selected, 1);
+    a.on_key(code(KeyCode::Down));
+    assert_eq!(a.selected, 2, "arrows always move");
+    assert_eq!(a.on_key(key('x')), Action::Quit);
+}
+
+#[test]
+fn ctrl_s_opens_settings() {
+    let mut a = app();
+    a.on_key(ctrl('s'));
+    assert!(matches!(a.mode, Mode::Settings(_)), "{:?}", a.mode);
+    a.on_key(code(KeyCode::Esc));
+    assert!(matches!(a.mode, Mode::List));
+    a.on_key(key('s'));
+    assert!(!matches!(a.mode, Mode::Settings(_)), "plain s is start, not settings");
+}
+
+#[test]
+fn key_clash_falls_back() {
+    let mut k = sessions::config::Config::default().keys;
+    let defaults = k.clone();
+    k.new = "d".into();
+    k.quit = "enter".into();
+    k.help = "5".into();
+    k.filter = "ctrl+c".into();
+    let (fixed, warnings) = validate_keys(&k);
+    assert_eq!(fixed, defaults, "{warnings:?}");
+    for w in ["keys.new", "keys.delete", "keys.quit", "keys.help", "keys.filter"] {
+        assert!(warnings.iter().any(|x| x.contains(w)), "{w}: {warnings:?}");
+    }
+    // a chain: resetting one clash to its default must not leave a new clash
+    let mut k = defaults.clone();
+    k.sleep = "n".into();
+    k.start = "z".into();
+    let (fixed, _) = validate_keys(&k);
+    assert_eq!(fixed, defaults);
+}
+
+#[test]
+fn key_settings_validated_on_load() {
+    let d = tempfile::tempdir().unwrap();
+    let p = d.path().join("sessions.conf");
+    std::fs::write(&p, "[keys]\nnew = \"d\"\nrename = \"nope\"\nsettings = \"ctrl+o\"\n").unwrap();
+    let l = sessions::config::load(&p).unwrap();
+    assert_eq!(l.config.keys.new, "n");
+    assert_eq!(l.config.keys.rename, "r");
+    assert_eq!(l.config.keys.settings, "ctrl+o");
+    assert!(l.warnings.len() >= 2, "{:?}", l.warnings);
+}
+
+#[test]
+fn help_shows_configured_keys() {
+    let mut a = app();
+    let mut c = a.config.clone();
+    c.keys.new = "a".into();
+    c.tmux.detach_key = "ctrl+b".into();
+    a.set_config(c);
+    a.on_key(key('?'));
+    let all = render(&a, 60, 30, None).join("\n");
+    assert!(all.lines().any(|l| l.trim_start().starts_with("a ") && l.contains("new session")), "{all}");
+    assert!(all.contains("Ctrl+S") && all.contains("settings"), "{all}");
+    assert!(all.contains("Ctrl+B"), "{all}");
+    a.on_key(key('x'));
+    let all = render(&a, 60, 30, None).join("\n");
+    assert!(all.contains("a new"), "footer: {all}");
+}
