@@ -4,6 +4,10 @@ use sessions::agent::{claude_args, shell_argv, Launch};
 use std::path::Path;
 use std::time::Duration;
 
+fn opts() -> sessions::config::Claude {
+    sessions::config::Config::default().claude
+}
+
 #[test]
 fn claude_args_new_and_resume() {
     let hooks = Path::new("/c/claude-hooks.json");
@@ -12,14 +16,15 @@ fn claude_args_new_and_resume() {
         "demo",
         &Launch::New { claude_id: "u1".into(), prompt: Some("do it".into()) },
         hooks,
+        &opts(),
     );
     assert_eq!(
         v,
         ["claude", "--session-id", "u1", "-n", "demo", "--remote-control", "demo", "--settings", "/c/claude-hooks.json", "do it"]
     );
-    let v = claude_args("claude", "demo", &Launch::New { claude_id: "u1".into(), prompt: None }, hooks);
+    let v = claude_args("claude", "demo", &Launch::New { claude_id: "u1".into(), prompt: None }, hooks, &opts());
     assert_eq!(v.len(), 9);
-    let v = claude_args("claude", "demo", &Launch::Resume { claude_id: "u2".into() }, hooks);
+    let v = claude_args("claude", "demo", &Launch::Resume { claude_id: "u2".into() }, hooks, &opts());
     assert_eq!(
         v,
         ["claude", "--resume", "u2", "-n", "demo", "--remote-control", "demo", "--settings", "/c/claude-hooks.json"]
@@ -28,7 +33,7 @@ fn claude_args_new_and_resume() {
 
 #[test]
 fn prompt_starting_with_dash_is_not_an_option() {
-    let v = claude_args("claude", "d", &Launch::New { claude_id: "u".into(), prompt: Some("--help me".into()) }, Path::new("/h"));
+    let v = claude_args("claude", "d", &Launch::New { claude_id: "u".into(), prompt: Some("--help me".into()) }, Path::new("/h"), &opts());
     let p = v.last().unwrap();
     assert!(!p.starts_with('-'), "{p}");
     assert_eq!(p.trim_start(), "--help me");
@@ -45,6 +50,7 @@ fn quoting_survives_two_shells() {
         "q",
         &Launch::New { claude_id: "c1".into(), prompt: Some(prompt.into()) },
         &t.paths.hooks_file(),
+        &opts(),
     );
     let mut env = t.env.clone();
     env.push(("SESSIONS_ID".into(), "qid".into()));

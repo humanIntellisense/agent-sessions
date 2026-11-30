@@ -93,7 +93,7 @@ pub fn run(mut ctx: Ctx) -> Result<()> {
                 if ctx.codex_bin.is_none() {
                     let home = std::env::var_os("HOME").map(std::path::PathBuf::from).unwrap_or_default();
                     let path = std::env::var_os("PATH");
-                    ctx.codex_bin = ops::locate_codex(None, path.as_deref(), &home, &ctx.paths);
+                    ctx.codex_bin = ops::locate_codex(None, path.as_deref(), &home, &ctx.paths, &ctx.config);
                     app.codex_available = ctx.codex_bin.is_some();
                 }
                 refresh(&ctx, &mut app);
@@ -174,7 +174,7 @@ fn perform(
             let ctx = ctx.clone();
             let tx = tx.clone();
             std::thread::spawn(move || {
-                let msg = match sleep::sleep_sessions(&ctx, names.as_deref(), &sleep::SleepTimings::default()) {
+                let msg = match sleep::sleep_sessions(&ctx, names.as_deref(), &sleep::SleepTimings::from_config(&ctx.config)) {
                     Ok(out) => sleep::summary(&out),
                     Err(e) => format!("sleep failed: {e:#}"),
                 };

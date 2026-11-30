@@ -129,3 +129,60 @@ fn new_kind_codex_without_codex_fails_cleanly() {
     assert!(!o.status.success());
     assert!(String::from_utf8_lossy(&o.stderr).contains("codex not found"), "{}", String::from_utf8_lossy(&o.stderr));
 }
+
+#[test]
+fn cli_creates_config_file() {
+    let t = TestEnv::new();
+    let conf = t.paths.config_file();
+    let o = Command::new(env!("CARGO_BIN_EXE_sessions"))
+        .args(["hook", "Stop"])
+        .envs(t.env.iter().cloned())
+        .env_remove("SESSIONS_ID")
+        .output()
+        .unwrap();
+    let _ = o;
+    assert!(!conf.exists(), "hook must not create the settings file");
+    assert!(run(&t, &["ls"]).status.success());
+    assert!(conf.exists());
+    assert!(std::fs::read_to_string(&conf).unwrap().contains("[sleep]"));
+}
+
+#[test]
+fn bad_setting_warns_on_stderr() {
+    let t = TestEnv::new();
+    std::fs::write(t.paths.config_file(), "[ui]\nphone_tabs = \"five\"\n").unwrap();
+    let o = run(&t, &["ls"]);
+    assert!(o.status.success());
+    assert!(String::from_utf8_lossy(&o.stderr).contains("ui.phone_tabs"), "{}", String::from_utf8_lossy(&o.stderr));
+}
+
+#[test]
+fn env_overrides_config() {
+    let t = TestEnv::new();
+    std::fs::write(t.paths.config_file(), "[claude]\nprogram = \"/nope/claude\"\n").unwrap();
+    let d = t.mkdir("demo");
+    let o = run(&t, &["new", "demo", "--dir", d.to_str().unwrap()]);
+    assert!(o.status.success(), "{}", String::from_utf8_lossy(&o.stderr));
+    assert!(TestEnv::wait_until(std::time::Duration::from_secs(5), || std::fs::read_dir(t.root.path().join("log"))
+        .map(|d| d.count() > 0)
+        .unwrap_or(false)));
+}
+
+#[test]
+fn config_program_used_without_env() {
+    let t = TestEnv::new();
+    std::fs::write(t.paths.config_file(), format!("[claude]\nprogram = \"{}\"\n", TestEnv::fake_claude())).unwrap();
+    let d = t.mkdir("demo");
+    let o = Command::new(env!("CARGO_BIN_EXE_sessions"))
+        .args(["new", "demo", "--dir", d.to_str().unwrap()])
+        .envs(t.env.iter().cloned())
+        .env_remove("SESSIONS_CLAUDE_BIN")
+        .env("SESSIONS_START_GRACE_MS", "800")
+        .env_remove("SESSIONS_ID")
+        .output()
+        .unwrap();
+    assert!(o.status.success(), "{}", String::from_utf8_lossy(&o.stderr));
+    assert!(TestEnv::wait_until(std::time::Duration::from_secs(5), || std::fs::read_dir(t.root.path().join("log"))
+        .map(|d| d.count() > 0)
+        .unwrap_or(false)));
+}

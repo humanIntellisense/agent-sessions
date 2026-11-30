@@ -8,33 +8,19 @@ use chrono::Utc;
 use std::path::Path;
 use std::time::{Duration, Instant};
 
-const KEEP_HANDOFFS: usize = 5;
 
-/// First prompt for a session woken from its hand-off notes.
-pub fn wake_prompt(path: &Path, was_working: bool) -> String {
-    let p = path.display();
-    if was_working {
-        format!("Read your hand-off notes at {p} and continue the task from where it was left.")
-    } else {
-        format!("Read your hand-off notes at {p} for context. Do not start any work; wait for instructions.")
-    }
+fn fill(template: &str, path: &Path) -> String {
+    template.replace("{path}", &path.display().to_string())
 }
 
-pub fn handoff_prompt(path: &Path) -> String {
-    format!(
-        "We are pausing this session now. It will be closed and restarted later with an empty context, and the next session will rely only on your notes.
-Stop any work in progress. Do not start anything new.
-Write hand-off notes in Markdown covering:
-1. Goal: what this session is trying to achieve.
-2. Done: what has been completed so far.
-3. In progress: what was underway when we paused, and its exact state.
-4. Next steps: what to do next, in order.
-5. Open questions and decisions: anything waiting on the user or undecided.
-6. Relevant files and commands: paths, branches, commands to run or check.
-Write the notes to: {}
-Reply only with \"hand-off written\" when the file is saved.",
-        path.display()
-    )
+/// First prompt for a session woken from its hand-off notes (`sleep.wake_prompt_*`).
+pub fn wake_prompt(cfg: &crate::config::Sleep, path: &Path, was_working: bool) -> String {
+    fill(if was_working { &cfg.wake_prompt_continue } else { &cfg.wake_prompt_wait }, path)
+}
+
+/// The request to write hand-off notes (`sleep.handoff_prompt`).
+pub fn handoff_prompt(cfg: &crate::config::Sleep, path: &Path) -> String {
+    fill(&cfg.handoff_prompt, path)
 }
 
 #[derive(Debug, Clone)]
@@ -48,15 +34,21 @@ pub struct SleepTimings {
     pub poll: Duration,
 }
 
-impl Default for SleepTimings {
-    fn default() -> Self {
+impl SleepTimings {
+    pub fn from_config(c: &crate::config::Config) -> SleepTimings {
         SleepTimings {
-            idle_wait: Duration::from_secs(60),
-            stable_for: Duration::from_secs(3),
-            handoff_timeout: Duration::from_secs(300),
-            exit_grace: Duration::from_secs(10),
+            idle_wait: Duration::from_secs(c.sleep.idle_wait_secs),
+            stable_for: Duration::from_secs(c.sleep.stable_secs),
+            handoff_timeout: Duration::from_secs(c.sleep.handoff_timeout_secs),
+            exit_grace: Duration::from_secs(c.sleep.exit_grace_secs),
             poll: Duration::from_millis(500),
         }
+    }
+}
+
+impl Default for SleepTimings {
+    fn default() -> Self {
+        SleepTimings::from_config(&crate::config::Config::default())
     }
 }
 
@@ -131,7 +123,7 @@ fn sleep_one(ctx: &Ctx, rec: &SessionRecord, t: &SleepTimings) -> SleepOutcome {
     if reason.is_none() {
         let sent = ctx
             .tmux
-            .paste_text(name, &handoff_prompt(&path))
+            .paste_text(name, &handoff_prompt(&ctx.config.sleep, &path))
             .and_then(|_| ctx.tmux.send_keys(name, &["Enter"]));
         if let Err(e) = sent {
             reason = Some(format!("could not send the hand-off prompt: {e:#}"));
@@ -165,7 +157,7 @@ fn sleep_one(ctx: &Ctx, rec: &SessionRecord, t: &SleepTimings) -> SleepOutcome {
     });
     let prev = read_status(&ctx.paths, &rec.id);
     let _ = write_status(&ctx.paths, &rec.id, &Status::after(prev.as_ref(), State::Asleep));
-    prune_handoffs(&dir, KEEP_HANDOFFS);
+    prune_handoffs(&dir, ctx.config.sleep.keep_handoffs);
     SleepOutcome { name: name.to_string(), handoff_ok, reason }
 }
 

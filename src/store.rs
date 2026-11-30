@@ -5,7 +5,6 @@ use chrono::{DateTime, Utc};
 use serde::{Deserialize, Serialize};
 use std::path::{Path, PathBuf};
 
-const RECENT_DIRS_CAP: usize = 20;
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct SleepInfo {
@@ -124,10 +123,11 @@ impl Store {
         self.sessions.iter_mut().find(|r| r.id == id)
     }
 
-    pub fn push_recent_dir(&mut self, dir: &Path) {
+    /// Remember `dir` first in the recent folders, keeping at most `cap` (`general.recent_folders`).
+    pub fn push_recent_dir(&mut self, dir: &Path, cap: usize) {
         self.recent_dirs.retain(|d| d != dir);
         self.recent_dirs.insert(0, dir.to_path_buf());
-        self.recent_dirs.truncate(RECENT_DIRS_CAP);
+        self.recent_dirs.truncate(cap);
     }
 }
 

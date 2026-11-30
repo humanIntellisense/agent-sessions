@@ -76,6 +76,8 @@ impl TestEnv {
             sessions_bin: PathBuf::from(env!("CARGO_BIN_EXE_sessions")),
             start_grace: Duration::from_millis(1000),
             extra_env: self.env.clone(),
+            config: sessions::config::Config::default(),
+            config_warnings: Vec::new(),
         }
     }
 

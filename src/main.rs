@@ -93,6 +93,11 @@ fn attach(ctx: &Ctx, name: &str) -> Result<i32> {
 
 fn run(cmd: Option<Cmd>) -> Result<i32> {
     let ctx = Ctx::from_env()?;
+    if cmd.is_some() {
+        for w in &ctx.config_warnings {
+            eprintln!("settings: {w}");
+        }
+    }
     match cmd {
         None => {
             sessions::tui::run(ctx)?;
@@ -125,8 +130,8 @@ fn run(cmd: Option<Cmd>) -> Result<i32> {
         }
         Some(Cmd::Attach { name }) => attach(&ctx, &name),
         Some(Cmd::Restore { wait_network }) => {
-            if wait_network && !install::wait_network(std::time::Duration::from_secs(120)) {
-                eprintln!("network not reachable after 2 minutes; restoring anyway");
+            if wait_network && !install::wait_network(std::time::Duration::from_secs(ctx.config.restore.network_wait_secs)) {
+                eprintln!("network not reachable after {}s; restoring anyway", ctx.config.restore.network_wait_secs);
             }
             let report = ops::restore_all(&ctx);
             for n in &report.started {
@@ -139,7 +144,7 @@ fn run(cmd: Option<Cmd>) -> Result<i32> {
         }
         Some(Cmd::Sleep { names }) => {
             println!("sleeping… (each session writes its hand-off notes, up to 5 minutes)");
-            let outcomes = sleep::sleep_sessions(&ctx, names_opt(&names), &sleep::SleepTimings::default())?;
+            let outcomes = sleep::sleep_sessions(&ctx, names_opt(&names), &sleep::SleepTimings::from_config(&ctx.config))?;
             for o in &outcomes {
                 match &o.reason {
                     None => println!("z {}  hand-off written", o.name),
@@ -163,7 +168,7 @@ fn run(cmd: Option<Cmd>) -> Result<i32> {
             Ok(code)
         }
         Some(Cmd::Install) => {
-            install::install(&ctx.paths, &ctx.sessions_bin)?;
+            install::install(&ctx.paths, &ctx.sessions_bin, &ctx.config)?;
             Ok(0)
         }
         Some(Cmd::Uninstall { purge }) => {

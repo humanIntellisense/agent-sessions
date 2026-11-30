@@ -1,4 +1,5 @@
 use crate::agent::{find_program, launch_argv, login_shell, Launch};
+use crate::config::Config;
 use crate::install::ensure_generated;
 use crate::paths::Paths;
 use crate::status::{read_status, remove_status, write_status, State, Status};
@@ -22,6 +23,36 @@ pub struct Ctx {
     pub sessions_bin: PathBuf,
     pub start_grace: Duration,
     pub extra_env: Vec<(String, String)>,
+    /// Settings from sessions.conf (defaults where the file has none or a bad value).
+    pub config: Config,
+    /// What was wrong in sessions.conf, if anything.
+    pub config_warnings: Vec<String>,
+}
+
+/// The shell sessions run in: `shell.program` if set, else the login shell.
+pub fn configured_shell(config: &Config) -> String {
+    Some(config.shell.program.trim()).filter(|s| !s.is_empty()).map(str::to_string).unwrap_or_else(login_shell)
+}
+
+/// A program's path: the environment override, else the configured path, else a PATH/cache/
+/// search-folder lookup.
+pub fn resolve_program(
+    name: &str,
+    env_override: Option<String>,
+    configured: &str,
+    path_var: Option<&std::ffi::OsStr>,
+    home: &Path,
+    cache: &Path,
+    dirs: &[String],
+) -> Option<String> {
+    env_override
+        .filter(|s| !s.is_empty())
+        .or_else(|| {
+            Some(configured.trim())
+                .filter(|s| !s.is_empty())
+                .map(|s| crate::agent::expand_home(s, home).display().to_string())
+        })
+        .or_else(|| find_program(name, path_var, home, cache, dirs).map(|p| p.display().to_string()))
 }
 
 impl Ctx {
@@ -29,20 +60,30 @@ impl Ctx {
         let paths = Paths::from_env()?;
         let tmux = Tmux::from_env(&paths);
         let home = std::env::var_os("HOME").map(PathBuf::from).unwrap_or_default();
-        let claude_bin = std::env::var("SESSIONS_CLAUDE_BIN")
-            .ok()
-            .filter(|s| !s.is_empty())
-            .or_else(|| {
-                find_program("claude", std::env::var_os("PATH").as_deref(), &home, &paths.claude_path_cache())
-                    .map(|p| p.display().to_string())
-            })
-            .unwrap_or_else(|| "claude".to_string());
-        let codex_bin =
-            locate_codex(std::env::var("SESSIONS_CODEX_BIN").ok(), std::env::var_os("PATH").as_deref(), &home, &paths);
+        let file = paths.config_file();
+        let mut warnings = Vec::new();
+        if let Err(e) = crate::config::ensure_file(&file) {
+            warnings.push(format!("could not create {}: {e:#}", file.display()));
+        }
+        let loaded = crate::config::load(&file)?;
+        warnings.extend(loaded.warnings);
+        let config = loaded.config;
+        let path_var = std::env::var_os("PATH");
+        let claude_bin = resolve_program(
+            "claude",
+            std::env::var("SESSIONS_CLAUDE_BIN").ok(),
+            &config.claude.program,
+            path_var.as_deref(),
+            &home,
+            &paths.claude_path_cache(),
+            &config.program_search.dirs,
+        )
+        .unwrap_or_else(|| "claude".to_string());
+        let codex_bin = locate_codex(std::env::var("SESSIONS_CODEX_BIN").ok(), path_var.as_deref(), &home, &paths, &config);
         Ok(Ctx {
             paths,
             tmux,
-            shell: login_shell(),
+            shell: configured_shell(&config),
             claude_bin,
             codex_bin,
             sessions_bin: std::env::current_exe().context("locating the sessions binary")?,
@@ -50,22 +91,32 @@ impl Ctx {
                 .ok()
                 .and_then(|v| v.parse().ok())
                 .map(Duration::from_millis)
-                .unwrap_or(Duration::from_secs(5)),
+                .unwrap_or(Duration::from_millis(config.general.start_timeout_ms)),
             extra_env: Vec::new(),
+            config,
+            config_warnings: warnings,
         })
     }
 }
 
-/// The codex program: `override_bin` (SESSIONS_CODEX_BIN) if non-empty, else a PATH/cache lookup.
+/// The codex program: `override_bin` (SESSIONS_CODEX_BIN) if non-empty, else `codex.program`,
+/// else a PATH/cache/search-folder lookup.
 pub fn locate_codex(
     override_bin: Option<String>,
     path_var: Option<&std::ffi::OsStr>,
     home: &Path,
     paths: &Paths,
+    config: &Config,
 ) -> Option<String> {
-    override_bin.filter(|s| !s.is_empty()).or_else(|| {
-        find_program("codex", path_var, home, &paths.program_path_cache("codex")).map(|p| p.display().to_string())
-    })
+    resolve_program(
+        "codex",
+        override_bin,
+        &config.codex.program,
+        path_var,
+        home,
+        &paths.program_path_cache("codex"),
+        &config.program_search.dirs,
+    )
 }
 
 /// Status for a Codex session as it starts. Codex sends no hook until its first prompt, so a stale
@@ -178,7 +229,7 @@ pub fn create(ctx: &Ctx, kind: Kind, name: &str, dir: &Path, prompt: Option<&str
             started: false,
         };
         s.sessions.push(rec.clone());
-        s.push_recent_dir(&dir);
+        s.push_recent_dir(&dir, ctx.config.general.recent_folders);
         s.last_kind = kind;
         Ok(rec)
     })?;
@@ -214,7 +265,7 @@ fn plan_launch(ctx: &Ctx, name: &str, mode: StartMode) -> Result<(SessionRecord,
             rec.started = false;
             Launch::New {
                 claude_id: rec.agent_session_id.clone(),
-                prompt: Some(crate::sleep::wake_prompt(&sl.handoff_path, sl.was_working)),
+                prompt: Some(crate::sleep::wake_prompt(&ctx.config.sleep, &sl.handoff_path, sl.was_working)),
             }
         } else if mode == StartMode::Fresh {
             rec.agent_session_id = fresh_id(rec.kind);
@@ -373,6 +424,6 @@ pub fn load_rows(ctx: &Ctx) -> Result<(Vec<crate::view::Row>, Store)> {
     } else {
         Default::default()
     };
-    let rows = crate::view::build_rows(&store, &statuses, &alive, &pane_cmds, &ctx.shell, Utc::now(), &home);
+    let rows = crate::view::build_rows(&store, &statuses, &alive, &pane_cmds, &ctx.shell, &ctx.config.shell.idle_names, Utc::now(), &home);
     Ok((rows, store))
 }

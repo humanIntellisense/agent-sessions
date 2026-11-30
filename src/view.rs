@@ -26,14 +26,12 @@ impl Row {
     }
 }
 
-const SHELLS: [&str; 10] = ["sh", "bash", "zsh", "fish", "dash", "ksh", "mksh", "tcsh", "csh", "nu"];
-
 /// A shell session's state from its pane's foreground command: at the prompt → idle (Done),
 /// anything else → Working with the command as the message.
-pub fn shell_state(login_shell: &str, current_cmd: &str) -> (State, Option<String>) {
+pub fn shell_state(idle_names: &[String], login_shell: &str, current_cmd: &str) -> (State, Option<String>) {
     let cmd = current_cmd.trim_start_matches('-');
     let login = Path::new(login_shell).file_name().and_then(|n| n.to_str()).unwrap_or(login_shell);
-    if cmd == login || SHELLS.contains(&cmd) {
+    if cmd == login || idle_names.iter().any(|n| n == cmd) {
         (State::Done, None)
     } else {
         (State::Working, Some(current_cmd.to_string()))
@@ -64,12 +62,14 @@ fn rank(kind: Kind, s: State) -> u8 {
     }
 }
 
+#[allow(clippy::too_many_arguments)]
 pub fn build_rows(
     store: &Store,
     statuses: &HashMap<String, Status>,
     running: &HashSet<String>,
     pane_cmds: &HashMap<String, String>,
     login_shell: &str,
+    idle_names: &[String],
     now: DateTime<Utc>,
     home: &Path,
 ) -> Vec<Row> {
@@ -82,7 +82,7 @@ pub fn build_rows(
             let status = statuses.get(&rec.id).filter(|_| !is_shell);
             let is_running = running.contains(&rec.name);
             let (state, shell_msg) = match pane_cmds.get(&rec.name) {
-                Some(cmd) if is_shell && is_running => shell_state(login_shell, cmd),
+                Some(cmd) if is_shell && is_running => shell_state(idle_names, login_shell, cmd),
                 _ if is_shell && is_running => (State::Done, None),
                 _ => (effective_state(rec, status, is_running), None),
             };

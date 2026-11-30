@@ -78,7 +78,22 @@ fn is_executable(p: &Path) -> bool {
 /// Locate a program (`claude`, `codex`). Found on PATH (an interactive run) → remembered in
 /// `cache`, so a boot-time restore with a minimal PATH still finds it. Then the cache, then common
 /// install spots.
-pub fn find_program(name: &str, path_var: Option<&std::ffi::OsStr>, home: &Path, cache: &Path) -> Option<PathBuf> {
+/// `~` or `~/…` in a configured folder → the home folder.
+pub fn expand_home(dir: &str, home: &Path) -> PathBuf {
+    match dir.strip_prefix('~') {
+        Some("") => home.to_path_buf(),
+        Some(rest) if rest.starts_with('/') => home.join(rest.trim_start_matches('/')),
+        _ => PathBuf::from(dir),
+    }
+}
+
+pub fn find_program(
+    name: &str,
+    path_var: Option<&std::ffi::OsStr>,
+    home: &Path,
+    cache: &Path,
+    search_dirs: &[String],
+) -> Option<PathBuf> {
     if let Some(found) = path_var
         .into_iter()
         .flat_map(std::env::split_paths)
@@ -94,30 +109,24 @@ pub fn find_program(name: &str, path_var: Option<&std::ffi::OsStr>, home: &Path,
         && is_executable(&cached) {
             return Some(cached);
         }
-    [
-        home.join(".local/bin"),
-        home.join(".claude/local"),
-        home.join(".npm-global/bin"),
-        "/opt/homebrew/bin".into(),
-        "/usr/local/bin".into(),
-        "/usr/bin".into(),
-    ]
-    .into_iter()
-    .map(|d| d.join(name))
-    .find(|p| is_executable(p))
+    search_dirs.iter().map(|d| expand_home(d, home).join(name)).find(|p| is_executable(p))
 }
 
 /// The full argv for tmux to run in a session. Agents go through the login shell (so PATH is set
 /// up as in a terminal); a shell session is the login shell itself.
 pub fn launch_argv(ctx: &Ctx, rec: &SessionRecord, launch: &Launch) -> Result<Vec<String>> {
     Ok(match rec.kind {
-        Kind::Claude => shell_argv(&ctx.shell, &claude_args(&ctx.claude_bin, &rec.name, launch, &ctx.paths.hooks_file())),
+        Kind::Claude => shell_argv(
+            &ctx.shell,
+            &claude_args(&ctx.claude_bin, &rec.name, launch, &ctx.paths.hooks_file(), &ctx.config.claude),
+        ),
         Kind::Codex => {
             let bin = ctx
                 .codex_bin
                 .as_deref()
                 .ok_or_else(|| anyhow!("codex not found — install it or set SESSIONS_CODEX_BIN"))?;
-            shell_argv(&ctx.shell, &codex_args(bin, &crate::install::codex_hook_flags(&ctx.sessions_bin), &ctx.paths.handoffs_root(), launch))
+            let hooks = crate::install::codex_hook_flags(&ctx.sessions_bin);
+            shell_argv(&ctx.shell, &codex_args(bin, &hooks, &ctx.paths.handoffs_root(), launch, &ctx.config.codex))
         }
         Kind::Shell => shell_args(&ctx.shell),
     })

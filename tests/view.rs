@@ -6,6 +6,10 @@ use sessions::view::{build_rows, effective_state, format_age, needs_you, shell_s
 use std::collections::{HashMap, HashSet};
 use std::path::{Path, PathBuf};
 
+fn idle() -> Vec<String> {
+    sessions::config::Config::default().shell.idle_names
+}
+
 fn rec(name: &str) -> SessionRecord {
     SessionRecord {
         id: format!("id-{name}"),
@@ -50,7 +54,7 @@ impl Fx {
         self.store.sessions.push(r);
     }
     fn rows(&self) -> Vec<sessions::view::Row> {
-        build_rows(&self.store, &self.statuses, &self.running, &self.cmds, "/usr/bin/zsh", Utc::now(), Path::new("/home/u"))
+        build_rows(&self.store, &self.statuses, &self.running, &self.cmds, "/usr/bin/zsh", &idle(), Utc::now(), Path::new("/home/u"))
     }
 }
 
@@ -277,9 +281,9 @@ fn kinded(name: &str, kind: Kind) -> SessionRecord {
 
 #[test]
 fn shell_state_cases() {
-    assert_eq!(shell_state("/usr/bin/zsh", "zsh"), (State::Done, None));
-    assert_eq!(shell_state("/usr/bin/zsh", "-zsh"), (State::Done, None));
-    assert_eq!(shell_state("/bin/bash", "npm"), (State::Working, Some("npm".to_string())));
+    assert_eq!(shell_state(&idle(), "/usr/bin/zsh", "zsh"), (State::Done, None));
+    assert_eq!(shell_state(&idle(), "/usr/bin/zsh", "-zsh"), (State::Done, None));
+    assert_eq!(shell_state(&idle(), "/bin/bash", "npm"), (State::Working, Some("npm".to_string())));
 }
 
 #[test]
@@ -356,4 +360,12 @@ fn codex_login_screen_blocks() {
     let pane = "  Welcome to Codex, OpenAI's command-line coding agent\n> 1. Sign in with ChatGPT";
     let msg = pane_blocker(pane, Kind::Codex).unwrap();
     assert!(msg.contains("sign in"), "{msg}");
+}
+
+#[test]
+fn idle_names_configurable() {
+    let names = vec!["xonsh".to_string()];
+    assert_eq!(shell_state(&names, "/bin/zsh", "xonsh"), (State::Done, None));
+    assert_eq!(shell_state(&names, "/bin/zsh", "bash").0, State::Working);
+    assert_eq!(shell_state(&names, "/bin/zsh", "zsh").0, State::Done, "the login shell is always idle");
 }

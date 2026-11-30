@@ -1,6 +1,10 @@
 use sessions::install::*;
 use std::path::Path;
 
+fn dirs() -> Vec<String> {
+    sessions::config::Config::default().program_search.dirs
+}
+
 #[test]
 fn tmux_conf_has_ctrl_q_and_status() {
     let c = tmux_conf_contents();
@@ -110,10 +114,10 @@ fn find_claude_on_path_caches_it_for_boot() {
     let cache = d.path().join("cfg/claude-path");
     exe(&bin.join("claude"));
     let path_var = format!("/nonexistent:{}", bin.display());
-    assert_eq!(find_program("claude", Some(path_var.as_ref()), &home, &cache), Some(bin.join("claude")));
+    assert_eq!(find_program("claude", Some(path_var.as_ref()), &home, &cache, &dirs()), Some(bin.join("claude")));
     assert_eq!(std::fs::read_to_string(&cache).unwrap().trim(), bin.join("claude").display().to_string());
     // at boot PATH is minimal: the cached path is used
-    assert_eq!(find_program("claude", Some("/usr/bin:/bin".as_ref()), &home, &cache), Some(bin.join("claude")));
+    assert_eq!(find_program("claude", Some("/usr/bin:/bin".as_ref()), &home, &cache, &dirs()), Some(bin.join("claude")));
 }
 
 #[test]
@@ -122,9 +126,9 @@ fn find_claude_falls_back_to_common_locations() {
     let d = tempfile::tempdir().unwrap();
     let home = d.path().join("home");
     let cache = d.path().join("cfg/claude-path");
-    assert_eq!(find_program("claude", Some("/nonexistent".as_ref()), &home, &cache), None);
+    assert_eq!(find_program("claude", Some("/nonexistent".as_ref()), &home, &cache, &dirs()), None);
     exe(&home.join(".local/bin/claude"));
-    assert_eq!(find_program("claude", Some("/nonexistent".as_ref()), &home, &cache), Some(home.join(".local/bin/claude")));
+    assert_eq!(find_program("claude", Some("/nonexistent".as_ref()), &home, &cache, &dirs()), Some(home.join(".local/bin/claude")));
 }
 
 #[test]

@@ -246,10 +246,11 @@ pub fn codex_install_note(found: Option<&Path>) -> String {
 }
 
 /// One-time setup. Prints what it did; returns the autostart method chosen.
-pub fn install(paths: &Paths, bin: &Path) -> Result<Autostart> {
+pub fn install(paths: &Paths, bin: &Path, config: &crate::config::Config) -> Result<Autostart> {
     ensure_generated(paths, bin)?;
     let home = home()?;
-    match crate::agent::find_program("claude", std::env::var_os("PATH").as_deref(), &home, &paths.claude_path_cache()) {
+    let dirs = &config.program_search.dirs;
+    match crate::agent::find_program("claude", std::env::var_os("PATH").as_deref(), &home, &paths.claude_path_cache(), dirs) {
         Some(p) => println!("Claude Code: {} (remembered for starts at boot)", p.display()),
         None => println!(
             "Warning: could not find the claude program. Run `sessions install` from a shell where `claude` works, \
@@ -261,9 +262,10 @@ pub fn install(paths: &Paths, bin: &Path) -> Result<Autostart> {
         std::env::var_os("PATH").as_deref(),
         &home,
         &paths.program_path_cache("codex"),
+        dirs,
     );
     println!("{}", codex_install_note(codex.as_deref()));
-    println!("Shell for sessions: {}", crate::agent::login_shell());
+    println!("Shell for sessions: {}", crate::ops::configured_shell(config));
     let method = detect_autostart();
     match &method {
         Autostart::Systemd => {

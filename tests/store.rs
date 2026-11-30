@@ -99,12 +99,12 @@ fn suggest_name_sanitises_and_uniquifies() {
 #[test]
 fn push_recent_dir_dedupes_and_caps() {
     let mut s = Store::default();
-    s.push_recent_dir(Path::new("/a"));
-    s.push_recent_dir(Path::new("/b"));
-    s.push_recent_dir(Path::new("/a"));
+    s.push_recent_dir(Path::new("/a"), 20);
+    s.push_recent_dir(Path::new("/b"), 20);
+    s.push_recent_dir(Path::new("/a"), 20);
     assert_eq!(s.recent_dirs, vec![PathBuf::from("/a"), PathBuf::from("/b")]);
     for i in 0..25 {
-        s.push_recent_dir(Path::new(&format!("/d{i}")));
+        s.push_recent_dir(Path::new(&format!("/d{i}")), 20);
     }
     assert_eq!(s.recent_dirs.len(), 20);
     assert_eq!(s.recent_dirs[0], PathBuf::from("/d24"));
@@ -148,4 +148,13 @@ fn markers() {
     assert_eq!(Kind::Codex.marker(), "cx");
     assert_eq!(Kind::Shell.marker(), "$");
     assert_eq!(Kind::Shell.label(), "shell");
+}
+
+#[test]
+fn recent_folders_cap_setting() {
+    let mut s = Store::default();
+    for i in 0..5 {
+        s.push_recent_dir(Path::new(&format!("/d{i}")), 2);
+    }
+    assert_eq!(s.recent_dirs, vec![PathBuf::from("/d4"), PathBuf::from("/d3")]);
 }
