@@ -154,6 +154,17 @@ impl Tmux {
             .spawn();
     }
 
+    /// Load tmux.conf into the running server.
+    pub fn source_conf(&self) -> Result<()> {
+        let conf = self.conf.display().to_string();
+        self.run_ok(&["source-file", &conf]).map(|_| ())
+    }
+
+    /// Remove a key binding from the root table (no prefix needed).
+    pub fn unbind_root(&self, key: &str) -> Result<()> {
+        self.run_ok(&["unbind-key", "-n", key]).map(|_| ())
+    }
+
     pub fn kill_server(&self) {
         let _ = self.run(&["kill-server"]);
     }

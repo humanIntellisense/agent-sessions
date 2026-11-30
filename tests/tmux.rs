@@ -149,3 +149,33 @@ fn pane_commands_without_server_is_empty() {
     let t = TestEnv::new();
     assert!(t.tmux.pane_commands().unwrap().is_empty());
 }
+
+#[test]
+fn detach_key_applies_to_running_server() {
+    let t = TestEnv::new();
+    let mut ctx = t.ctx();
+    sessions::install::ensure_generated(&ctx.paths, &ctx.sessions_bin, &ctx.config).unwrap();
+    let d = t.mkdir("a");
+    t.tmux.new_session("a", &d, &t.env, &["/bin/sh".to_string()]).unwrap();
+    let keys = || {
+        let o = std::process::Command::new("tmux")
+            .args(["-L", &t.tmux.socket, "list-keys", "-T", "root"])
+            .output()
+            .unwrap();
+        String::from_utf8_lossy(&o.stdout).into_owned()
+    };
+    assert!(keys().contains("C-q"), "{}", keys());
+    ctx.config.tmux.detach_key = "ctrl+b".into();
+    sessions::install::apply_tmux_settings(&ctx).unwrap();
+    let k = keys();
+    assert!(k.contains("C-b") && k.contains("detach-client"), "{k}");
+    assert!(!k.contains(" C-q "), "old key still bound: {k}");
+}
+
+#[test]
+fn apply_tmux_settings_without_server_is_ok() {
+    let t = TestEnv::new();
+    let ctx = t.ctx();
+    sessions::install::apply_tmux_settings(&ctx).unwrap();
+    assert!(std::fs::read_to_string(ctx.paths.tmux_conf()).unwrap().contains("bind -n C-q detach-client"));
+}

@@ -363,6 +363,9 @@ pub fn check(setting: &Setting, item: &toml_edit::Item) -> Result<Value, String>
             if t.is_empty() {
                 return Err("a key name cannot be empty".into());
             }
+            if setting.key == "tmux.detach_key" {
+                crate::install::tmux_key(&t)?;
+            }
             Ok(Value::Text(t))
         }
         SettingKind::Color => {

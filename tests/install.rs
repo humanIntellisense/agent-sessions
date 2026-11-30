@@ -7,7 +7,7 @@ fn dirs() -> Vec<String> {
 
 #[test]
 fn tmux_conf_has_ctrl_q_and_status() {
-    let c = tmux_conf_contents();
+    let c = tmux_conf_contents(&sessions::config::Config::default().tmux);
     for line in [
         "set -g mouse off",
         "set -g history-limit 50000",
@@ -158,4 +158,39 @@ fn install_notes_missing_codex() {
     use sessions::install::codex_install_note;
     assert_eq!(codex_install_note(None), "Note: codex not found; Codex sessions will be unavailable.");
     assert!(codex_install_note(Some(Path::new("/x/codex"))).contains("/x/codex"));
+}
+
+#[test]
+fn tmux_key_conversion() {
+    assert_eq!(tmux_key("ctrl+q"), Ok("C-q".to_string()));
+    assert_eq!(tmux_key("ctrl+a"), Ok("C-a".to_string()));
+    assert_eq!(tmux_key("Ctrl+B"), Ok("C-b".to_string()));
+    assert!(tmux_key("q").is_err());
+    assert!(tmux_key("ctrl+").is_err());
+    assert!(tmux_key("ctrl+ab").is_err());
+}
+
+#[test]
+fn tmux_conf_from_settings() {
+    let mut t = sessions::config::Config::default().tmux;
+    t.history_lines = 1000;
+    t.mouse = true;
+    t.status_bar = false;
+    t.detach_key = "ctrl+b".into();
+    let c = tmux_conf_contents(&t);
+    for line in ["set -g history-limit 1000", "set -g mouse on", "set -g status off", "bind -n C-b detach-client",
+                 r#"set -g status-right "^B back to sessions""#] {
+        assert!(c.lines().any(|l| l == line), "missing: {line}\n{c}");
+    }
+    assert!(!c.contains("C-q"));
+}
+
+#[test]
+fn bad_detach_key_is_rejected_on_load() {
+    let d = tempfile::tempdir().unwrap();
+    let p = d.path().join("sessions.conf");
+    std::fs::write(&p, "[tmux]\ndetach_key = \"q\"\n").unwrap();
+    let l = sessions::config::load(&p).unwrap();
+    assert_eq!(l.config.tmux.detach_key, "ctrl+q");
+    assert_eq!(l.warnings.len(), 1, "{:?}", l.warnings);
 }

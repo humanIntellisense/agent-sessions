@@ -207,7 +207,7 @@ pub fn create(ctx: &Ctx, kind: Kind, name: &str, dir: &Path, prompt: Option<&str
     if kind == Kind::Codex && ctx.codex_bin.is_none() {
         bail!("codex not found — install it or set SESSIONS_CODEX_BIN");
     }
-    ensure_generated(&ctx.paths, &ctx.sessions_bin)?;
+    ensure_generated(&ctx.paths, &ctx.sessions_bin, &ctx.config)?;
     let dir = dir
         .canonicalize()
         .ok()
@@ -289,7 +289,7 @@ fn fresh_id(kind: Kind) -> String {
 
 pub fn start_many(ctx: &Ctx, names: &[String], mode: StartMode) -> Vec<(String, Result<()>)> {
     let mut results = Vec::new();
-    if let Err(e) = ensure_generated(&ctx.paths, &ctx.sessions_bin) {
+    if let Err(e) = ensure_generated(&ctx.paths, &ctx.sessions_bin, &ctx.config) {
         return names.iter().map(|n| (n.clone(), Err(anyhow!("{e:#}")))).collect();
     }
     let alive = running(ctx);
