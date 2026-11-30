@@ -2,7 +2,7 @@
 //! Wake: start them fresh from those notes (see ops::start_many, StartMode::Auto).
 use crate::ops::{running, start_many, Ctx, StartMode};
 use crate::status::{read_status, write_status, State, Status};
-use crate::store::{SessionRecord, SleepInfo, Store};
+use crate::store::{Kind, SessionRecord, SleepInfo, Store};
 use anyhow::Result;
 use chrono::Utc;
 use std::path::Path;
@@ -177,6 +177,8 @@ pub fn sleep_sessions(ctx: &Ctx, names: Option<&[String]>, t: &SleepTimings) -> 
         .sessions
         .iter()
         .filter(|r| alive.contains(&r.name))
+        // shells have nothing to hand off and stay running
+        .filter(|r| r.kind != Kind::Shell)
         .filter(|r| names.is_none_or(|n| n.contains(&r.name)))
         .collect();
     let outcomes = std::thread::scope(|sc| {

@@ -245,7 +245,8 @@ pub fn restore_all(ctx: &Ctx) -> RestoreReport {
     let alive = running(ctx);
     let mut names = Vec::new();
     for rec in store.sessions.iter().filter(|r| !alive.contains(&r.name)) {
-        if rec.sleep.is_none() {
+        // shells have no agent turn to interrupt
+        if rec.sleep.is_none() && rec.kind != Kind::Shell {
             let prev = read_status(&ctx.paths, &rec.id);
             let was_busy = prev.as_ref().is_some_and(|s| matches!(s.state, State::Working | State::Waiting));
             if was_busy {
@@ -296,6 +297,10 @@ pub fn rename(ctx: &Ctx, old: &str, new: &str) -> Result<()> {
         Ok(r.clone())
     })?;
     if !is_running {
+        return Ok(());
+    }
+    // `/rename` is a Claude command; other kinds are renamed in tmux and the store only.
+    if rec.kind != Kind::Claude {
         return Ok(());
     }
     let idle = read_status(&ctx.paths, &rec.id).is_some_and(|s| s.state == State::Done);

@@ -176,3 +176,33 @@ fn sleep_keeps_transcript_path() {
     assert_eq!(st.state, State::Asleep);
     assert!(st.transcript_path.is_some());
 }
+
+#[test]
+fn sleep_skips_shells() {
+    let t = TestEnv::new();
+    let ctx = t.ctx();
+    ops::create(&ctx, Kind::Shell, "sh", &t.mkdir("sh"), None).unwrap();
+    ready(&t, &ctx, "a");
+    let out = sleep::sleep_sessions(&ctx, None, &timings()).unwrap();
+    assert_eq!(out.iter().map(|o| o.name.as_str()).collect::<Vec<_>>(), ["a"]);
+    assert!(ops::running(&ctx).contains("sh"));
+    assert!(rec(&t, "sh").sleep.is_none());
+}
+
+#[test]
+fn codex_sleep_and_wake() {
+    let t = TestEnv::new();
+    let ctx = t.ctx();
+    let r = ops::create(&ctx, Kind::Codex, "cx", &t.mkdir("cx"), None).unwrap();
+    assert!(TestEnv::wait_until(Duration::from_secs(5), || read_status(&t.paths, &r.id)
+        .is_some_and(|s| s.state == State::Done)));
+    let out = sleep::sleep_sessions(&ctx, None, &timings()).unwrap();
+    assert!(out[0].handoff_ok, "{:?}", out[0]);
+    let info = rec(&t, "cx").sleep.unwrap();
+    sleep::wake(&ctx, None);
+    assert!(TestEnv::wait_until(Duration::from_secs(5), || t.launch_args(&r.id).len() >= 2));
+    let args = &t.launch_args(&r.id)[1];
+    assert!(!args.iter().any(|a| a == "resume"), "{args:?}");
+    let expected = sleep::wake_prompt(&info.handoff_path, info.was_working);
+    assert_eq!(args.last().unwrap(), &expected);
+}

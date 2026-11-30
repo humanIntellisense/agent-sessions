@@ -350,3 +350,56 @@ fn codex_status_and_resume_roundtrip() {
     let args = &t.launch_args(&r.id)[1];
     assert_eq!(&args[0..2], ["resume", id.as_str()]);
 }
+
+#[test]
+fn restore_mixed_kinds_survives_broken_codex() {
+    let t = TestEnv::new();
+    let mut ctx = t.ctx();
+    ops::create(&ctx, Kind::Claude, "cl", &t.mkdir("cl"), None).unwrap();
+    ops::create(&ctx, Kind::Shell, "sh", &t.mkdir("sh"), None).unwrap();
+    ops::create(&ctx, Kind::Codex, "cx", &t.mkdir("cx"), None).unwrap();
+    ctx.tmux.kill_server();
+    let broken = t.root.path().join("broken-codex");
+    std::fs::write(&broken, "#!/bin/sh\nexit 1\n").unwrap();
+    std::fs::set_permissions(&broken, std::os::unix::fs::PermissionsExt::from_mode(0o755)).unwrap();
+    ctx.codex_bin = Some(broken.display().to_string());
+    let report = ops::restore_all(&ctx);
+    let mut started = report.started.clone();
+    started.sort();
+    assert_eq!(started, ["cl", "sh"]);
+    assert_eq!(report.failed.iter().map(|(n, _)| n.as_str()).collect::<Vec<_>>(), ["cx"]);
+}
+
+#[test]
+fn restore_shell_no_interrupted_tag() {
+    let t = TestEnv::new();
+    let ctx = t.ctx();
+    let r = ops::create(&ctx, Kind::Shell, "sh", &t.mkdir("sh"), None).unwrap();
+    write_status(&t.paths, &r.id, &Status::new(State::Working)).unwrap();
+    ctx.tmux.kill_server();
+    ops::restore_all(&ctx);
+    assert!(!read_status(&t.paths, &r.id).is_some_and(|s| s.interrupted));
+}
+
+#[test]
+fn rename_codex_sends_no_slash_rename() {
+    let t = TestEnv::new();
+    let ctx = t.ctx();
+    let r = ops::create(&ctx, Kind::Codex, "c", &t.mkdir("c"), None).unwrap();
+    assert!(TestEnv::wait_until(Duration::from_secs(5), || read_status(&t.paths, &r.id)
+        .is_some_and(|s| s.state == State::Done)));
+    ops::rename(&ctx, "c", "c2").unwrap();
+    std::thread::sleep(Duration::from_millis(500));
+    assert!(ops::running(&ctx).contains("c2"));
+    assert!(!t.log(&r.id).contains("input=/rename"), "{}", t.log(&r.id));
+    assert_eq!(rec(&t, "c2").pending_rename, None);
+}
+
+#[test]
+fn rename_busy_shell_sets_no_pending_rename() {
+    let t = TestEnv::new();
+    let ctx = t.ctx();
+    ops::create(&ctx, Kind::Shell, "s", &t.mkdir("s"), None).unwrap();
+    ops::rename(&ctx, "s", "s2").unwrap();
+    assert_eq!(rec(&t, "s2").pending_rename, None);
+}
