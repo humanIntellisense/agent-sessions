@@ -34,6 +34,10 @@ impl Paths {
     pub fn sessions_file(&self) -> PathBuf {
         self.config_dir.join("sessions.json")
     }
+    /// The settings file (TOML).
+    pub fn config_file(&self) -> PathBuf {
+        self.config_dir.join("sessions.conf")
+    }
     pub fn lock_file(&self) -> PathBuf {
         self.config_dir.join("sessions.lock")
     }

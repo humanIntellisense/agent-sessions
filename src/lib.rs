@@ -5,6 +5,7 @@ pub mod status;
 pub mod view;
 pub mod tmux;
 pub mod agent;
+pub mod config;
 pub mod ops;
 pub mod install;
 pub mod sleep;
