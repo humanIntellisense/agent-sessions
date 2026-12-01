@@ -109,6 +109,7 @@ sessions attach api
 | `d` | delete (`y` to confirm) |
 | `s` / `S` | start a stopped session: resume / fresh conversation (`s` wakes an asleep one) |
 | `z` / `Z` | sleep the selected / all sessions |
+| `zz` | sleep all sessions, no question |
 | `/` | filter by name |
 | `?` | help |
 | `Ctrl+S` | settings |

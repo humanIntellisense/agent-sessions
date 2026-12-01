@@ -68,6 +68,8 @@ pub struct App {
     /// tmux settings last applied to the sessions server (None: not yet, or the last try failed).
     pub tmux_applied: Option<crate::config::Tmux>,
     quit_armed: bool,
+    /// The sleep key was just pressed on a session that isn't running: pressing it again sleeps all.
+    sleep_armed: bool,
 }
 
 pub fn is_running(state: State) -> bool {
@@ -110,6 +112,7 @@ impl App {
             tmux_applied: None,
             codex_available: true,
             quit_armed: false,
+            sleep_armed: false,
         }
     }
 
@@ -189,6 +192,12 @@ impl App {
                 self.clamp();
                 Action::None
             }
+            // the sleep key twice (zz): sleep every running session
+            Mode::Confirm(Confirm::Sleep(names))
+                if !names.is_empty() && self.keys.action(&key) == Some(super::keymap::ListAction::Sleep) =>
+            {
+                Action::Sleep(None)
+            }
             Mode::Confirm(c) => match (key.code, c) {
                 (KeyCode::Char('y'), Confirm::Delete(name)) => Action::Delete(name),
                 (KeyCode::Char('y'), Confirm::Sleep(names)) => {
@@ -239,6 +248,10 @@ impl App {
         use super::keymap::ListAction as A;
         let action = self.keys.action(&key);
         let armed = std::mem::take(&mut self.quit_armed);
+        let sleep_armed = std::mem::take(&mut self.sleep_armed);
+        if action == Some(A::Sleep) && sleep_armed {
+            return Action::Sleep(None);
+        }
         if action == Some(A::Quit) && self.sleeping && !armed {
             self.quit_armed = true;
             let q = self.keys.label(A::Quit);
@@ -304,7 +317,9 @@ impl App {
                     if is_running(r.state) {
                         self.mode = Mode::Confirm(Confirm::Sleep(vec![r.name]));
                     } else {
-                        self.flash = Some(format!("{} is not running", r.name));
+                        self.sleep_armed = true;
+                        let z = self.keys.label(A::Sleep);
+                        self.flash = Some(format!("{} is not running — {z} again sleeps all", r.name));
                     }
                 }
             }

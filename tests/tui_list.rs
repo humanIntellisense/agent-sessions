@@ -614,3 +614,44 @@ fn arrows_only_in_their_own_direction() {
     k.down = "down".into();
     assert!(validate_keys(&k).1.is_empty(), "down = \"down\" is fine");
 }
+
+#[test]
+fn zz_sleeps_all() {
+    // z on a running session asks; z again sleeps every session
+    let mut a = app();
+    assert_eq!(a.on_key(key('z')), Action::None);
+    assert_eq!(a.on_key(key('z')), Action::Sleep(None));
+    // z on a stopped session only notes it; z again still sleeps all
+    let mut a = app();
+    for _ in 0..3 {
+        a.on_key(key('j'));
+    }
+    assert_eq!(a.on_key(key('z')), Action::None);
+    assert_eq!(a.on_key(key('z')), Action::Sleep(None));
+    // another key in between breaks the pair
+    let mut a = app();
+    for _ in 0..3 {
+        a.on_key(key('j'));
+    }
+    a.on_key(key('z'));
+    a.on_key(key('k'));
+    assert_eq!(a.on_key(key('z')), Action::None);
+}
+
+#[test]
+fn zz_follows_rebound_sleep_key() {
+    let mut a = app();
+    let mut c = a.config.clone();
+    c.keys.sleep = "x".into();
+    a.set_config(c);
+    a.on_key(key('x'));
+    assert_eq!(a.on_key(key('x')), Action::Sleep(None));
+}
+
+#[test]
+fn sleep_prompt_mentions_double_press() {
+    let mut a = app();
+    a.on_key(key('z'));
+    let lines = render(&a, 60, 20, None);
+    assert!(lines.iter().any(|l| l.contains("z again: all")), "{lines:#?}");
+}

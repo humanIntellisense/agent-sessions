@@ -253,7 +253,10 @@ fn status_line(app: &App) -> Option<(String, Style)> {
         Mode::Filter => Some((format!("/{}▏", app.filter), Style::default())),
         Mode::Confirm(Confirm::Delete(n)) => Some((format!("Delete {n}? This stops Claude. y/n"), ask)),
         Mode::Confirm(Confirm::Sleep(v)) if v.is_empty() => Some(("Sleep all running sessions? y/n".into(), ask)),
-        Mode::Confirm(Confirm::Sleep(v)) => Some((format!("Sleep {}? y/n", v.join(", ")), ask)),
+        Mode::Confirm(Confirm::Sleep(v)) => {
+            let z = app.keys.label(crate::tui::keymap::ListAction::Sleep);
+            Some((format!("Sleep {}? y/n ({z} again: all)", v.join(", ")), ask))
+        }
         Mode::Rename { input, error, .. } => Some(match error {
             Some(e) => (format!("Rename to: {}▏  {e}", input.text), Style::default().fg(t.error)),
             None => (format!("Rename to: {}▏", input.text), Style::default()),
@@ -276,6 +279,7 @@ fn help_lines(app: &App) -> Vec<(String, &'static str)> {
         (k(A::Start), "start stopped / wake asleep"),
         (k(A::StartFresh), "start fresh (new conversation)"),
         (format!("{} / {}", k(A::Sleep), k(A::SleepAll)), "sleep selected / all (y)"),
+        (format!("{0}{0}", k(A::Sleep)), "sleep all, no question"),
         (k(A::Filter), "filter by name"),
         (k(A::Settings), "settings"),
         (k(A::Help), "this help"),

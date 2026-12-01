@@ -74,6 +74,7 @@ When space runs out, the second line keeps the status first, then the folder's o
 | `S` | start fresh: a new conversation in the same folder |
 | `z` | sleep the selected session (`y` to confirm) |
 | `Z` | sleep every running session (`y` to confirm) |
+| `zz` | sleep every running session at once (the second press is the confirmation) |
 | `/` | filter by name; Esc clears |
 | `?` | help |
 | `q` | close the list. Sessions keep running. While a sleep is in progress, `q` asks for a second `q`. |
