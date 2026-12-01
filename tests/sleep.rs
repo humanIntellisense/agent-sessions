@@ -255,3 +255,52 @@ fn timings_from_config() {
     assert_eq!(t.stable_for, Duration::from_secs(3));
     assert_eq!(t.exit_grace, Duration::from_secs(10));
 }
+
+#[test]
+fn overlapping_sleeps_handle_each_session_once() {
+    let t = TestEnv::new();
+    let ctx = t.ctx();
+    let r = ready(&t, &ctx, "a");
+    let tm = timings();
+    let (first, second) = std::thread::scope(|sc| {
+        let h1 = sc.spawn(|| sleep::sleep_sessions(&ctx, None, &tm).unwrap());
+        let h2 = sc.spawn(|| sleep::sleep_sessions(&ctx, None, &tm).unwrap());
+        (h1.join().unwrap(), h2.join().unwrap())
+    });
+    assert_eq!(first.len() + second.len(), 1, "{first:?} {second:?}");
+    assert_eq!(t.log(&r.id).matches("input=/exit").count(), 1, "{}", t.log(&r.id));
+}
+
+#[test]
+fn rename_during_sleep_still_closes_the_session() {
+    let t = TestEnv::new();
+    let mut ctx = t.ctx();
+    ctx.extra_env.push(("FAKE_NOTES_DELAY".into(), "2".into()));
+    let r = ready(&t, &ctx, "a");
+    let out = std::thread::scope(|sc| {
+        let h = sc.spawn(|| sleep::sleep_sessions(&ctx, None, &timings()).unwrap());
+        assert!(TestEnv::wait_until(Duration::from_secs(5), || t.log(&r.id).contains("Write the notes to")));
+        ops::rename(&ctx, "a", "b").unwrap();
+        h.join().unwrap()
+    });
+    assert_eq!(out.len(), 1);
+    assert!(out[0].handoff_ok, "{:?}", out[0]);
+    assert!(!ops::running(&ctx).contains("b"));
+    assert!(rec(&t, "b").sleep.is_some());
+}
+
+#[test]
+fn delete_during_sleep_leaves_nothing_behind() {
+    let t = TestEnv::new();
+    let mut ctx = t.ctx();
+    ctx.extra_env.push(("FAKE_NOTES_DELAY".into(), "1".into()));
+    let r = ready(&t, &ctx, "a");
+    std::thread::scope(|sc| {
+        let h = sc.spawn(|| sleep::sleep_sessions(&ctx, None, &timings()).unwrap());
+        assert!(TestEnv::wait_until(Duration::from_secs(5), || t.log(&r.id).contains("Write the notes to")));
+        ops::delete(&ctx, "a").unwrap();
+        h.join().unwrap()
+    });
+    assert!(read_status(&t.paths, &r.id).is_none());
+    assert!(!t.paths.handoff_dir(&r.id).exists());
+}

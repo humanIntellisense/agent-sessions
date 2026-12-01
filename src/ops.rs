@@ -190,7 +190,22 @@ fn confirm(ctx: &Ctx, spawned: Vec<(String, String)>, results: &mut Vec<(String,
     }
 }
 
+#[derive(Debug, Default)]
+pub struct Pending(Vec<(String, String)>);
+
+pub fn finish_start(ctx: &Ctx, pending: Pending) -> Result<()> {
+    let mut results = Vec::new();
+    confirm(ctx, pending.0, &mut results);
+    results.pop().map(|(_, r)| r).unwrap_or(Ok(()))
+}
+
 pub fn create(ctx: &Ctx, kind: Kind, name: &str, dir: &Path, prompt: Option<&str>) -> Result<SessionRecord> {
+    let (rec, pending) = begin_create(ctx, kind, name, dir, prompt)?;
+    finish_start(ctx, pending)?;
+    Ok(rec)
+}
+
+pub fn begin_create(ctx: &Ctx, kind: Kind, name: &str, dir: &Path, prompt: Option<&str>) -> Result<(SessionRecord, Pending)> {
     if kind == Kind::Shell && prompt.is_some() {
         bail!("shell sessions take no first task");
     }
@@ -227,17 +242,22 @@ pub fn create(ctx: &Ctx, kind: Kind, name: &str, dir: &Path, prompt: Option<&str
         set_error(ctx, &rec.id, Some(e.to_string()));
         return Err(e);
     }
-    let mut results = Vec::new();
-    confirm(ctx, vec![(rec.name.clone(), rec.id.clone())], &mut results);
-    results.pop().map(|(_, r)| r).unwrap_or(Ok(()))?;
-    Ok(rec)
+    let pending = Pending(vec![(rec.name.clone(), rec.id.clone())]);
+    Ok((rec, pending))
 }
 
 pub fn start(ctx: &Ctx, name: &str, mode: StartMode) -> Result<()> {
-    start_many(ctx, &[name.to_string()], mode)
-        .pop()
-        .map(|(_, r)| r)
-        .unwrap_or_else(|| Err(anyhow!("no session named {name}")))
+    let pending = begin_start(ctx, name, mode)?;
+    finish_start(ctx, pending)
+}
+
+pub fn begin_start(ctx: &Ctx, name: &str, mode: StartMode) -> Result<Pending> {
+    let mut results = Vec::new();
+    let spawned = launch_many(ctx, &[name.to_string()], mode, &mut results);
+    if let Some((_, r)) = results.pop() {
+        r?;
+    }
+    Ok(Pending(spawned))
 }
 
 fn plan_launch(ctx: &Ctx, name: &str, mode: StartMode) -> Result<(SessionRecord, Launch)> {
@@ -275,8 +295,15 @@ fn fresh_id(kind: Kind) -> String {
 
 pub fn start_many(ctx: &Ctx, names: &[String], mode: StartMode) -> Vec<(String, Result<()>)> {
     let mut results = Vec::new();
+    let spawned = launch_many(ctx, names, mode, &mut results);
+    confirm(ctx, spawned, &mut results);
+    results
+}
+
+fn launch_many(ctx: &Ctx, names: &[String], mode: StartMode, results: &mut Vec<(String, Result<()>)>) -> Vec<(String, String)> {
     if let Err(e) = ensure_generated(&ctx.paths, &ctx.sessions_bin, &ctx.config) {
-        return names.iter().map(|n| (n.clone(), Err(anyhow!("{e:#}")))).collect();
+        results.extend(names.iter().map(|n| (n.clone(), Err(anyhow!("{e:#}")))));
+        return Vec::new();
     }
     let alive = running(ctx);
     let mut spawned = Vec::new();
@@ -294,8 +321,7 @@ pub fn start_many(ctx: &Ctx, names: &[String], mode: StartMode) -> Vec<(String, 
             Err(e) => results.push((name.clone(), Err(e))),
         }
     }
-    confirm(ctx, spawned, &mut results);
-    results
+    spawned
 }
 
 pub fn restore_all(ctx: &Ctx) -> RestoreReport {
@@ -341,6 +367,7 @@ pub fn delete(ctx: &Ctx, name: &str) -> Result<()> {
         Ok(s.sessions.remove(i))
     })?;
     remove_status(&ctx.paths, &rec.id);
+    let _ = std::fs::remove_dir_all(ctx.paths.handoff_dir(&rec.id));
     Ok(())
 }
 

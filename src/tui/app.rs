@@ -38,6 +38,12 @@ pub enum Action {
     EditExternal { key: String },
 }
 
+impl Action {
+    pub fn reloads(&self) -> bool {
+        !matches!(self, Action::None)
+    }
+}
+
 #[derive(Debug, Clone)]
 pub struct App {
     pub rows: Vec<Row>,
@@ -138,6 +144,11 @@ impl App {
 
     pub fn on_key(&mut self, key: KeyEvent) -> Action {
         if key.modifiers.contains(KeyModifiers::CONTROL) && key.code == KeyCode::Char('c') {
+            if self.sleeping && !std::mem::take(&mut self.quit_armed) {
+                self.quit_armed = true;
+                self.flash = Some("still sleeping sessions — Ctrl+C again quits and leaves them half-done".to_string());
+                return Action::None;
+            }
             return Action::Quit;
         }
         let mode = std::mem::replace(&mut self.mode, Mode::List);

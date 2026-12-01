@@ -3,9 +3,38 @@ use crate::status::{read_status, write_status, State, Status};
 use crate::store::{Kind, SessionRecord, SleepInfo, Store};
 use anyhow::Result;
 use chrono::Utc;
+use std::collections::BTreeSet;
 use std::path::Path;
+use std::sync::Mutex;
 use std::time::{Duration, Instant};
 
+static IN_PROGRESS: Mutex<BTreeSet<String>> = Mutex::new(BTreeSet::new());
+
+struct Claim(Vec<String>);
+
+impl Claim {
+    fn take(ids: impl Iterator<Item = String>) -> Claim {
+        let mut held = IN_PROGRESS.lock().unwrap_or_else(|e| e.into_inner());
+        Claim(ids.filter(|id| held.insert(id.clone())).collect())
+    }
+
+    fn has(&self, id: &str) -> bool {
+        self.0.iter().any(|c| c == id)
+    }
+}
+
+impl Drop for Claim {
+    fn drop(&mut self) {
+        let mut held = IN_PROGRESS.lock().unwrap_or_else(|e| e.into_inner());
+        for id in &self.0 {
+            held.remove(id);
+        }
+    }
+}
+
+fn current_name(ctx: &Ctx, id: &str) -> Option<String> {
+    Store::load(&ctx.paths).ok()?.by_id(id).map(|r| r.name.clone())
+}
 
 fn fill(template: &str, path: &Path) -> String {
     template.replace("{path}", &path.display().to_string())
@@ -93,6 +122,7 @@ fn wait_pane_stable(ctx: &Ctx, name: &str, t: &SleepTimings) {
 
 fn sleep_one(ctx: &Ctx, rec: &SessionRecord, t: &SleepTimings) -> SleepOutcome {
     let name = rec.name.as_str();
+    let live = || current_name(ctx, &rec.id);
     let prev = read_status(&ctx.paths, &rec.id).map(|s| s.state);
     let was_working = matches!(prev, Some(State::Working | State::Waiting));
 
@@ -112,10 +142,11 @@ fn sleep_one(ctx: &Ctx, rec: &SessionRecord, t: &SleepTimings) -> SleepOutcome {
     let mut reason = std::fs::create_dir_all(&dir).err().map(|e| format!("cannot create {}: {e}", dir.display()));
     let sent_at = Utc::now();
     if reason.is_none() {
+        let now = live().unwrap_or_else(|| name.to_string());
         let sent = ctx
             .tmux
-            .paste_text(name, &handoff_prompt(&ctx.config.sleep, &path))
-            .and_then(|_| ctx.tmux.send_keys(name, &["Enter"]));
+            .paste_text(&now, &handoff_prompt(&ctx.config.sleep, &path))
+            .and_then(|_| ctx.tmux.send_keys(&now, &["Enter"]));
         if let Err(e) = sent {
             reason = Some(format!("could not send the hand-off prompt: {e:#}"));
         }
@@ -130,23 +161,33 @@ fn sleep_one(ctx: &Ctx, rec: &SessionRecord, t: &SleepTimings) -> SleepOutcome {
         reason = Some("no hand-off notes written in time".to_string());
     }
 
-    let _ = ctx.tmux.send_literal(name, "/exit");
-    let _ = ctx.tmux.send_keys(name, &["Enter"]);
-    if !wait_for(t.exit_grace, t.poll, || !running(ctx).contains(name)) {
-        let _ = ctx.tmux.kill_session(name);
+    let Some(name) = live() else {
+        let _ = std::fs::remove_dir_all(&dir);
+        crate::status::remove_status(&ctx.paths, &rec.id);
+        return SleepOutcome { name: name.to_string(), handoff_ok: false, reason: Some("deleted while going to sleep".to_string()) };
+    };
+    let _ = ctx.tmux.send_literal(&name, "/exit");
+    let _ = ctx.tmux.send_keys(&name, &["Enter"]);
+    if !wait_for(t.exit_grace, t.poll, || live().is_none_or(|n| !running(ctx).contains(&n))) {
+        let _ = ctx.tmux.kill_session(&live().unwrap_or(name.clone()));
     }
 
     let info = SleepInfo { slept_at: Utc::now(), handoff_path: path, was_working, handoff_ok };
-    let _ = Store::update(&ctx.paths, |s| {
-        if let Some(r) = s.by_id_mut(&rec.id) {
+    let kept = Store::update(&ctx.paths, |s| {
+        Ok(s.by_id_mut(&rec.id).map(|r| {
             r.sleep = Some(info);
-        }
-        Ok(())
+            r.name.clone()
+        }))
     });
+    let Ok(Some(name)) = kept else {
+        let _ = std::fs::remove_dir_all(&dir);
+        crate::status::remove_status(&ctx.paths, &rec.id);
+        return SleepOutcome { name, handoff_ok: false, reason: Some("deleted while going to sleep".to_string()) };
+    };
     let prev = read_status(&ctx.paths, &rec.id);
     let _ = write_status(&ctx.paths, &rec.id, &Status::after(prev.as_ref(), State::Asleep));
     prune_handoffs(&dir, ctx.config.sleep.keep_handoffs);
-    SleepOutcome { name: name.to_string(), handoff_ok, reason }
+    SleepOutcome { name, handoff_ok, reason }
 }
 
 pub fn sleep_sessions(ctx: &Ctx, names: Option<&[String]>, t: &SleepTimings) -> Result<Vec<SleepOutcome>> {
@@ -159,8 +200,13 @@ pub fn sleep_sessions(ctx: &Ctx, names: Option<&[String]>, t: &SleepTimings) -> 
         .filter(|r| r.kind != Kind::Shell)
         .filter(|r| names.is_none_or(|n| n.contains(&r.name)))
         .collect();
+    let claim = Claim::take(targets.iter().map(|r| r.id.clone()));
     let outcomes = std::thread::scope(|sc| {
-        let handles: Vec<_> = targets.iter().map(|r| sc.spawn(move || sleep_one(ctx, r, t))).collect();
+        let handles: Vec<_> = targets
+            .iter()
+            .filter(|r| claim.has(&r.id))
+            .map(|r| sc.spawn(move || sleep_one(ctx, r, t)))
+            .collect();
         handles.into_iter().filter_map(|h| h.join().ok()).collect()
     });
     Ok(outcomes)

@@ -161,7 +161,10 @@ fn delete_removes_record_and_session() {
     let ctx = t.ctx();
     let r = ops::create(&ctx, Kind::Claude, "a", &t.mkdir("a"), None).unwrap();
     write_status(&t.paths, &r.id, &Status::new(State::Done)).unwrap();
+    std::fs::create_dir_all(t.paths.handoff_dir(&r.id)).unwrap();
+    std::fs::write(t.paths.handoff_dir(&r.id).join("old.md"), "# notes").unwrap();
     ops::delete(&ctx, "a").unwrap();
+    assert!(!t.paths.handoff_dir(&r.id).exists());
     assert!(!ops::running(&ctx).contains("a"));
     assert!(Store::load(&t.paths).unwrap().sessions.is_empty());
     assert!(read_status(&t.paths, &r.id).is_none());
@@ -429,4 +432,41 @@ fn codex_start_status_working_with_task_ready_without() {
     assert_eq!(s.state, State::Done);
     assert!(s.interrupted);
     assert_eq!(codex_start_status(None, true).state, State::Working);
+}
+
+#[test]
+fn begin_create_returns_before_the_start_check() {
+    let t = TestEnv::new();
+    let mut ctx = t.ctx();
+    ctx.start_grace = Duration::from_secs(3);
+    let began = std::time::Instant::now();
+    let (r, pending) = ops::begin_create(&ctx, Kind::Claude, "a", &t.mkdir("a"), None).unwrap();
+    assert!(began.elapsed() < Duration::from_secs(2), "{:?}", began.elapsed());
+    assert_eq!(r.name, "a");
+    ops::finish_start(&ctx, pending).unwrap();
+    assert!(ops::running(&ctx).contains("a"));
+}
+
+#[test]
+fn begin_start_returns_before_the_start_check_and_finish_reports_an_exit() {
+    let t = TestEnv::new();
+    let mut ctx = t.ctx();
+    ops::create(&ctx, Kind::Claude, "a", &t.mkdir("a"), None).unwrap();
+    ctx.tmux.kill_session("a").unwrap();
+    std::fs::create_dir_all(t.root.path().join("log")).unwrap();
+    std::fs::write(t.root.path().join("log/fail-once"), "").unwrap();
+    ctx.start_grace = Duration::from_secs(3);
+    let began = std::time::Instant::now();
+    let pending = ops::begin_start(&ctx, "a", StartMode::Auto).unwrap();
+    assert!(began.elapsed() < Duration::from_secs(2), "{:?}", began.elapsed());
+    let err = ops::finish_start(&ctx, pending).unwrap_err();
+    assert!(err.to_string().contains("exited right after starting"), "{err:#}");
+    assert!(rec(&t, "a").last_restore_error.is_some());
+}
+
+#[test]
+fn begin_start_on_unknown_session_fails_at_once() {
+    let t = TestEnv::new();
+    let ctx = t.ctx();
+    assert!(ops::begin_start(&ctx, "nope", StartMode::Auto).is_err());
 }

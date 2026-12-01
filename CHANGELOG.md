@@ -4,6 +4,22 @@ All notable changes are listed here. The format follows [Keep a Changelog](https
 
 ## [Unreleased]
 
+## [0.4.4] - 2026-12-01
+
+### Fixed
+- Starting a second sleep while one is still running no longer sends a session two hand-off prompts and two `/exit` commands; a session already going to sleep is skipped. The "still sleeping" quit warning stays on until every sleep has finished.
+- Ctrl+C during a sleep asks for a second press, like `q`, instead of quitting at once and leaving sessions half put to sleep.
+- Renaming a session while it goes to sleep no longer leaves it running but marked asleep; deleting it then leaves no notes or status behind.
+- Deleting a session removes its hand-off notes.
+- The "starting…" screen uses 256 colours when the terminal has no truecolor, like every other screen.
+
+### Changed
+- Starting or creating a session no longer freezes the screen for the start check (5 seconds by default); the check runs in the background, and Enter on a stopped session attaches at once.
+- Keys that change nothing no longer reload sessions and call tmux, and the preview is only captured again when the selected session changes, so typing and scrolling are faster.
+- Claude and Codex tool calls no longer rewrite the status file when the session is already working.
+- When Codex is not installed, the list looks for it every 30 seconds instead of every refresh.
+- A Python cache file was removed from the repository and is now ignored.
+
 ## [0.4.3] - 2026-12-01
 
 ### Fixed

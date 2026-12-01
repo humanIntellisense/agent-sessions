@@ -374,7 +374,7 @@ fn folder_name_wins_over_long_tags() {
 fn busy_screen_keeps_the_preview() {
     let mut a = app();
     let mut t = Terminal::new(TestBackend::new(45, 30)).unwrap();
-    sessions::tui::busy(&mut t, &mut a, "starting demo…".into(), Some("LAST-PREVIEW")).unwrap();
+    sessions::tui::busy(&mut t, &mut a, "starting demo…".into(), Some("LAST-PREVIEW"), sessions::tui::colors::Depth::TrueColor).unwrap();
     let buf = t.backend().buffer().clone();
     let all: String = (0..30).map(|y| (0..45).map(|x| buf[(x, y)].symbol().to_string()).collect::<String>() + "\n").collect();
     assert!(all.contains("starting demo…"), "{all}");
@@ -645,4 +645,32 @@ fn sleep_prompt_mentions_double_press() {
     a.on_key(key('z'));
     let lines = render(&a, 60, 20, None);
     assert!(lines.iter().any(|l| l.contains("z again: all")), "{lines:#?}");
+}
+
+#[test]
+fn ctrl_c_during_sleep_needs_confirmation() {
+    let mut a = app();
+    a.sleeping = true;
+    assert_eq!(a.on_key(ctrl('c')), Action::None);
+    assert!(a.flash.as_deref().unwrap().contains("still sleeping"), "{:?}", a.flash);
+    assert_eq!(a.on_key(ctrl('c')), Action::Quit);
+    a.sleeping = false;
+    assert_eq!(a.on_key(ctrl('c')), Action::Quit);
+}
+
+#[test]
+fn busy_screen_uses_256_colours_when_asked() {
+    let mut a = app();
+    let mut t = Terminal::new(TestBackend::new(45, 30)).unwrap();
+    sessions::tui::busy(&mut t, &mut a, "starting demo…".into(), None, sessions::tui::colors::Depth::Ansi256).unwrap();
+    let buf = t.backend().buffer().clone();
+    let rgb = buf.content().iter().any(|c| matches!(c.fg, Color::Rgb(..)) || matches!(c.bg, Color::Rgb(..)));
+    assert!(!rgb, "busy screen kept 24-bit colours");
+}
+
+#[test]
+fn only_real_actions_reload_sessions() {
+    assert!(!Action::None.reloads());
+    assert!(Action::Attach("a".into()).reloads());
+    assert!(Action::Delete("a".into()).reloads());
 }

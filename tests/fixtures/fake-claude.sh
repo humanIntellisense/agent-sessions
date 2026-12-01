@@ -27,6 +27,7 @@ handle() {
   case "$line" in
     *"/exit"*) hook SessionEnd '{}'; exit 0 ;;
     *"Write the notes to: "*)
+      [ -n "$FAKE_NOTES_DELAY" ] && sleep "$FAKE_NOTES_DELAY"
       if [ -z "$FAKE_NO_NOTES" ]; then p="${line#*Write the notes to: }"; echo "# notes" > "$p"; fi ;;
   esac
   hook Stop '{}'

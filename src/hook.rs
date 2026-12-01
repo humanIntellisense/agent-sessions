@@ -112,7 +112,12 @@ pub fn handle(
             status.state = State::Working;
             status.interrupted = false;
         }
-        HookEvent::PreToolUse | HookEvent::PostToolUse => status.state = State::Working,
+        HookEvent::PreToolUse | HookEvent::PostToolUse => {
+            if prev.as_ref().is_some_and(|p| p.state == State::Working && p.message.is_none()) {
+                return Ok(());
+            }
+            status.state = State::Working;
+        }
         HookEvent::Notification => {
             let Some(input) = input else { return Ok(()) };
             if !notification_blocks(&input) {

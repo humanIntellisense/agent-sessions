@@ -3,3 +3,5 @@ target/
 
 
 colors.png
+__pycache__/
+*.pyc

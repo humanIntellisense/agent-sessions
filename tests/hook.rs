@@ -258,3 +258,16 @@ fn hook_without_sessions_id_is_noop_for_codex() {
     handle(&t.paths, &t.tmux, HookEvent::Stop, Agent::Codex, None, "{}", Utc::now()).unwrap();
     assert!(read_status(&t.paths, "sid").is_none());
 }
+
+#[test]
+fn tool_hooks_leave_an_unchanged_working_status_alone() {
+    let t = TestEnv::new();
+    seed(&t);
+    let start = Utc::now() - chrono::Duration::seconds(60);
+    handle(&t.paths, &t.tmux, HookEvent::UserPromptSubmit, Agent::Claude, Some("sid"), "{}", start).unwrap();
+    handle(&t.paths, &t.tmux, HookEvent::PreToolUse, Agent::Claude, Some("sid"), "{}", Utc::now()).unwrap();
+    handle(&t.paths, &t.tmux, HookEvent::PostToolUse, Agent::Claude, Some("sid"), "{}", Utc::now()).unwrap();
+    let s = state(&t);
+    assert_eq!(s.state, State::Working);
+    assert_eq!(s.updated_at, start);
+}

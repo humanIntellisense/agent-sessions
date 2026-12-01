@@ -116,8 +116,18 @@ fn preview(ctx: &Ctx, app: &App) -> Option<String> {
     ctx.tmux.capture_pane(&row.name).ok()
 }
 
+fn depth() -> colors::Depth {
+    *DEPTH.get_or_init(colors::Depth::detect)
+}
+
 fn draw(term: &mut DefaultTerminal, app: &App, pv: Option<&str>) -> Result<()> {
-    let depth = *DEPTH.get_or_init(colors::Depth::detect);
+    paint(term, app, pv, depth())
+}
+
+fn paint<B: ratatui::backend::Backend>(term: &mut ratatui::Terminal<B>, app: &App, pv: Option<&str>, depth: colors::Depth) -> Result<()>
+where
+    B::Error: Send + Sync + 'static,
+{
     term.draw(|f| {
         ui::draw(f, app, pv);
         colors::adapt(f.buffer_mut(), depth, &app.theme);
@@ -134,6 +144,42 @@ fn attach(term: &mut DefaultTerminal, ctx: &Ctx, name: &str) -> Result<()> {
     Ok(())
 }
 
+enum Done {
+    Slept(String),
+    Started { name: String, created: bool, attached: bool, result: Result<()> },
+}
+
+struct Work {
+    tx: mpsc::Sender<Done>,
+    sleeps: usize,
+}
+
+const CODEX_EVERY: Duration = Duration::from_secs(30);
+
+fn selected_name(app: &App) -> Option<String> {
+    app.selected_row().map(|r| r.name.clone())
+}
+
+fn finished(app: &mut App, work: &mut Work, done: Done) {
+    match done {
+        Done::Slept(msg) => {
+            work.sleeps = work.sleeps.saturating_sub(1);
+            app.sleeping = work.sleeps > 0;
+            app.flash = Some(msg);
+        }
+        Done::Started { name, created, attached, result } => match result {
+            Ok(()) if !attached => app.flash = Some(format!("{name} started")),
+            Ok(()) => {}
+            Err(e) => {
+                if created && matches!(&app.mode, app::Mode::New(newflow::NewFlow::Created { name: n }) if *n == name) {
+                    app.mode = app::Mode::List;
+                }
+                app.flash = Some(format!("{name}: {e:#}"));
+            }
+        },
+    }
+}
+
 pub fn run(mut ctx: Ctx) -> Result<()> {
     let cwd = std::env::current_dir().unwrap_or_default();
     let mut app = App::new(vec![], cwd);
@@ -147,45 +193,52 @@ pub fn run(mut ctx: Ctx) -> Result<()> {
     }
     let mut seen = config_mtime(&ctx);
     let mut term = ratatui::init();
-    let (tx, rx) = mpsc::channel::<String>();
+    let (tx, rx) = mpsc::channel::<Done>();
+    let mut work = Work { tx, sleeps: 0 };
     refresh(&ctx, &mut app);
     let mut pv = preview(&ctx, &app);
+    let mut pv_for = selected_name(&app);
     let mut last_data = std::time::Instant::now();
+    let mut last_codex = std::time::Instant::now();
     let result = (|| -> Result<()> {
         loop {
             draw(&mut term, &app, pv.as_deref())?;
-            let mut key_pressed = false;
+            let mut stale_preview = false;
             if event::poll(FRAME)? {
-                key_pressed = true;
                 let Event::Key(key) = event::read()? else { continue };
                 if key.kind != KeyEventKind::Press {
                     continue;
                 }
                 let action = app.on_key(key);
-                if !matches!(action, Action::None) {
+                let reloads = action.reloads();
+                if reloads {
                     app.flash = None;
                 }
-                if !perform(&mut term, &mut ctx, &mut app, action, &tx, pv.as_deref(), &mut seen)? {
+                if !perform(&mut term, &mut ctx, &mut app, action, &mut work, pv.as_deref(), &mut seen)? {
                     return Ok(());
                 }
+                stale_preview = reloads || selected_name(&app) != pv_for;
             }
-            while let Ok(msg) = rx.try_recv() {
-                app.flash = Some(msg);
-                app.sleeping = false;
+            while let Ok(done) = rx.try_recv() {
+                finished(&mut app, &mut work, done);
+                stale_preview = true;
             }
             if last_data.elapsed() >= data_every {
                 reload_if_changed(&mut ctx, &mut app, &mut seen);
-                if ctx.codex_bin.is_none() {
+                if ctx.codex_bin.is_none() && last_codex.elapsed() >= CODEX_EVERY {
                     let home = std::env::var_os("HOME").map(std::path::PathBuf::from).unwrap_or_default();
                     let path = std::env::var_os("PATH");
                     ctx.codex_bin = ops::locate_codex(None, path.as_deref(), &home, &ctx.paths, &ctx.config);
                     app.codex_available = ctx.codex_bin.is_some();
+                    last_codex = std::time::Instant::now();
                 }
                 refresh(&ctx, &mut app);
                 last_data = std::time::Instant::now();
+                stale_preview = true;
+            }
+            if stale_preview {
                 pv = preview(&ctx, &app);
-            } else if key_pressed {
-                pv = preview(&ctx, &app);
+                pv_for = selected_name(&app);
             }
         }
     })();
@@ -193,13 +246,18 @@ pub fn run(mut ctx: Ctx) -> Result<()> {
     result
 }
 
-pub fn busy<B: ratatui::backend::Backend>(term: &mut ratatui::Terminal<B>, app: &mut App, msg: String, pv: Option<&str>) -> Result<()>
+pub fn busy<B: ratatui::backend::Backend>(
+    term: &mut ratatui::Terminal<B>,
+    app: &mut App,
+    msg: String,
+    pv: Option<&str>,
+    depth: colors::Depth,
+) -> Result<()>
 where
     B::Error: Send + Sync + 'static,
 {
     app.flash = Some(msg);
-    term.draw(|f| ui::draw(f, app, pv))?;
-    Ok(())
+    paint(term, app, pv, depth)
 }
 
 fn perform(
@@ -207,7 +265,7 @@ fn perform(
     ctx: &mut Ctx,
     app: &mut App,
     action: Action,
-    tx: &mpsc::Sender<String>,
+    work: &mut Work,
     pv: Option<&str>,
     seen: &mut Stamp,
 ) -> Result<bool> {
@@ -216,6 +274,7 @@ fn perform(
             app.flash = Some(format!("{e:#}"));
         }
     };
+    let reloads = action.reloads();
     match action {
         Action::None => {}
         Action::Quit => return Ok(false),
@@ -238,18 +297,26 @@ fn perform(
         },
         Action::Attach(name) => report(app, attach(term, ctx, &name)),
         Action::Start { name, mode, attach: then_attach } => {
-            busy(term, app, format!("starting {name}…"), pv)?;
-            match ops::start(ctx, &name, mode) {
-                Ok(()) if then_attach => report(app, attach(term, ctx, &name)),
-                Ok(()) => app.flash = Some(format!("{name} started")),
+            busy(term, app, format!("starting {name}…"), pv, depth())?;
+            match ops::begin_start(ctx, &name, mode) {
+                Ok(pending) => {
+                    confirm_in_background(ctx, work, &name, pending, false, then_attach);
+                    if then_attach {
+                        report(app, attach(term, ctx, &name));
+                    }
+                }
                 Err(e) => app.flash = Some(format!("{name}: {e:#}")),
             }
         }
         Action::Create { kind, name, dir, prompt, attach: then_attach } => {
-            busy(term, app, format!("starting {name}…"), pv)?;
-            match ops::create(ctx, kind, &name, &dir, prompt.as_deref()) {
-                Ok(_) if then_attach => report(app, attach(term, ctx, &name)),
-                Ok(_) => app.flash = Some(format!("{name} started")),
+            busy(term, app, format!("starting {name}…"), pv, depth())?;
+            match ops::begin_create(ctx, kind, &name, &dir, prompt.as_deref()) {
+                Ok((_, pending)) => {
+                    confirm_in_background(ctx, work, &name, pending, true, then_attach);
+                    if then_attach {
+                        report(app, attach(term, ctx, &name));
+                    }
+                }
                 Err(e) => {
                     app.mode = app::Mode::List;
                     app.flash = Some(format!("{name}: {e:#}"));
@@ -272,17 +339,30 @@ fn perform(
                 None => "sleeping all sessions… (writing hand-off notes)".to_string(),
             });
             app.sleeping = true;
+            work.sleeps += 1;
             let ctx = ctx.clone();
-            let tx = tx.clone();
+            let tx = work.tx.clone();
             std::thread::spawn(move || {
                 let msg = match sleep::sleep_sessions(&ctx, names.as_deref(), &sleep::SleepTimings::from_config(&ctx.config)) {
                     Ok(out) => sleep::summary(&out),
                     Err(e) => format!("sleep failed: {e:#}"),
                 };
-                let _ = tx.send(msg);
+                let _ = tx.send(Done::Slept(msg));
             });
         }
     }
-    refresh(ctx, app);
+    if reloads {
+        refresh(ctx, app);
+    }
     Ok(true)
+}
+
+fn confirm_in_background(ctx: &Ctx, work: &Work, name: &str, pending: ops::Pending, created: bool, attached: bool) {
+    let ctx = ctx.clone();
+    let tx = work.tx.clone();
+    let name = name.to_string();
+    std::thread::spawn(move || {
+        let result = ops::finish_start(&ctx, pending);
+        let _ = tx.send(Done::Started { name, created, attached, result });
+    });
 }
