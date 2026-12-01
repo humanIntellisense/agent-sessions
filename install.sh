@@ -43,6 +43,18 @@ echo "Installed $dir/sessions ($("$dir/sessions" --version))"
 command -v tmux >/dev/null 2>&1 || echo "Note: tmux is not installed yet; sessions needs tmux 3.0 or later."
 case ":$PATH:" in
   *":$dir:"*) ;;
-  *) echo "Note: $dir is not in your PATH. Add it, e.g.: echo 'export PATH=\"$dir:\$PATH\"' >> ~/.profile" ;;
+  *)
+    case "${SHELL##*/}" in
+      zsh)  rc="$HOME/.zshrc";    line="export PATH=\"$dir:\$PATH\"" ;;
+      bash) rc="$HOME/.bashrc";   line="export PATH=\"$dir:\$PATH\"" ;;
+      fish) rc="";                line="" ;;
+      *)    rc="$HOME/.profile";  line="export PATH=\"$dir:\$PATH\"" ;;
+    esac
+    if [ -n "$rc" ]; then
+      echo "Note: $dir is not in your PATH. Add it, then open a new terminal:"
+      echo "  echo '$line' >> $rc"
+    else
+      echo "Note: $dir is not in your PATH. Add it: fish_add_path $dir"
+    fi ;;
 esac
 echo "Next: run 'sessions install' once, then 'sessions'."

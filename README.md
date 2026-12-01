@@ -40,45 +40,90 @@ You start Claude Code on a server in `screen` or `tmux`, give it a task, detach,
 
 ## Install
 
-You need **tmux 3.0+** on the machine that runs the sessions, plus **[Claude Code](https://docs.claude.com/en/docs/claude-code/overview)** and/or the **[Codex CLI](https://github.com/openai/codex)** signed in for agent sessions. Shell sessions need neither.
+**What you need on the machine that runs the sessions:**
 
-**Prebuilt binary** (Linux x86_64/arm64, static; macOS Intel/Apple Silicon):
+- **tmux 3.0 or later** (install steps below).
+- For agent sessions: **[Claude Code](https://docs.claude.com/en/docs/claude-code/overview)** and/or the **[Codex CLI](https://github.com/openai/codex)**, installed and signed in. Shell sessions need neither. Codex is optional: without it, that option is greyed out.
+- Nothing on your phone or laptop except an SSH app or terminal.
 
-```sh
-curl -fsSL https://raw.githubusercontent.com/humanIntellisense/agent-sessions/main/install.sh | sh
-sessions install
-```
+### Linux
 
-**With Cargo:**
+Any distribution, on x86_64 or 64-bit ARM (arm64, including 64-bit Raspberry Pi OS). The binary is static, so there are no library requirements.
+
+1. Install tmux:
+
+   | Distribution | Command |
+   |---|---|
+   | Debian, Ubuntu, Mint, Raspberry Pi OS | `sudo apt install tmux` |
+   | Fedora, RHEL, Rocky, Alma | `sudo dnf install tmux` |
+   | Arch, Manjaro | `sudo pacman -S tmux` |
+   | openSUSE | `sudo zypper install tmux` |
+   | Alpine | `sudo apk add tmux` |
+
+2. Install `sessions` into `~/.local/bin` (the script checks the download's checksum):
+
+   ```sh
+   curl -fsSL https://raw.githubusercontent.com/humanIntellisense/agent-sessions/main/install.sh | sh
+   ```
+
+   If it says `~/.local/bin` is not in your `PATH`, run the line it prints and open a new terminal.
+
+3. Set it up once:
+
+   ```sh
+   sessions install
+   ```
+
+   This turns on restore at boot: a systemd user service plus "linger", so sessions come back before anyone logs in. If it can't enable linger without root, it prints the `sudo loginctl enable-linger …` command to run. Without systemd it uses an `@reboot` crontab entry (needs cron).
+
+### macOS
+
+Apple Silicon or Intel, macOS 11 or later.
+
+1. Install tmux with [Homebrew](https://brew.sh): `brew install tmux`
+2. Install `sessions`:
+
+   ```sh
+   curl -fsSL https://raw.githubusercontent.com/humanIntellisense/agent-sessions/main/install.sh | sh
+   ```
+
+   If `~/.local/bin` is not in your `PATH` yet, add it: `echo 'export PATH="$HOME/.local/bin:$PATH"' >> ~/.zshrc`, then open a new terminal.
+
+3. Set it up once: `sessions install`. This adds a LaunchAgent. Claude Code keeps its sign-in in the login Keychain, so sessions come back **when you log in** rather than at boot; turn on automatic login if you want them back right after a restart.
+
+To reach the Mac from your phone, turn on **System Settings → General → Sharing → Remote Login**.
+
+### Windows
+
+`sessions` needs tmux, so it runs inside **WSL** (Windows Subsystem for Linux):
+
+1. In PowerShell as administrator: `wsl --install -d Ubuntu`, restart if asked, and open **Ubuntu** from the Start menu.
+2. Inside Ubuntu, follow the [Linux](#linux) steps.
+3. For restore to work, turn on systemd in WSL: add these lines to `/etc/wsl.conf`, run `wsl --shutdown` in PowerShell, and reopen Ubuntu before running `sessions install`:
+
+   ```ini
+   [boot]
+   systemd=true
+   ```
+
+WSL starts when you open it, not when Windows boots, so sessions come back the first time you open Ubuntu after a restart. To reach them from your phone, SSH into Windows (OpenSSH Server) and run `wsl`, or run an SSH server inside Ubuntu.
+
+### Other systems, or from source
+
+Other Unix-like systems (FreeBSD, 32-bit ARM, …) can build from source. This needs [Rust](https://rustup.rs) 1.88 or later and tmux. These systems aren't tested; reports are welcome.
 
 ```sh
 cargo install --git https://github.com/humanIntellisense/agent-sessions
 sessions install
 ```
 
-**From source:**
+Or from a clone: `git clone https://github.com/humanIntellisense/agent-sessions && cd agent-sessions && cargo build --release`, then copy `target/release/sessions` into your `PATH`.
 
-```sh
-git clone https://github.com/humanIntellisense/agent-sessions && cd agent-sessions
-cargo build --release && cp target/release/sessions ~/.local/bin/
-sessions install
-```
+### Updating and removing
 
-`sessions install` writes the generated files and sets up restore at boot (systemd user service + linger on Linux, `@reboot` cron without systemd, a LaunchAgent on macOS). Run it once.
-
-<details>
-<summary>tmux on your system</summary>
-
-| System | Command |
-|---|---|
-| Debian, Ubuntu | `sudo apt install tmux` |
-| Fedora, RHEL | `sudo dnf install tmux` |
-| Arch | `sudo pacman -S tmux` |
-| openSUSE | `sudo zypper install tmux` |
-| Alpine | `sudo apk add tmux` |
-| macOS | `brew install tmux` |
-
-</details>
+- **Update:** run the install command again. It fetches the latest release; `SESSIONS_VERSION=v0.4.2` before `sh` pins a version, and `SESSIONS_INSTALL_DIR=…` picks another folder. Running sessions are not interrupted.
+- **Check:** `sessions --version`.
+- **Remove:** `sessions uninstall` (add `--purge` to also delete saved sessions and notes), then delete the `sessions` binary. See the [manual](docs/MANUAL.md#uninstall).
 
 ## Quick start
 
@@ -169,7 +214,7 @@ The [manual](docs/MANUAL.md) covers every command, the files on disk, autostart 
 
 **Can I still use `claude` or `codex` directly?** Of course. Only the sessions you create with `sessions` are managed; everything else is untouched.
 
-**Windows?** Not natively (it needs tmux). Inside WSL it behaves like Linux.
+**Windows?** Not natively (it needs tmux). Inside WSL it behaves like Linux; see [Windows](#windows).
 
 ## Contributing
 

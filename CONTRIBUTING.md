@@ -20,7 +20,7 @@ cargo test
 cargo run            # opens the list against your real sessions
 ```
 
-You need Rust (stable) and tmux 3.0+. The tests don't need a Claude or OpenAI account: they run against a fake `claude` and `codex` (`tests/fixtures/`) on private tmux sockets and temporary folders, and never touch your real sessions or settings.
+You need Rust 1.88 or later and tmux 3.0+. The tests don't need a Claude or OpenAI account: they run against a fake `claude` and `codex` (`tests/fixtures/`) on private tmux sockets and temporary folders, and never touch your real sessions or settings.
 
 To try the app without touching your real sessions, point it at a separate tmux socket and config:
 
