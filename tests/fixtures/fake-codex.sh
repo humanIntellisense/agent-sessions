@@ -1,6 +1,4 @@
 #!/usr/bin/env bash
-# Stand-in for `codex` in integration tests. Same log format as fake-claude.sh.
-# Codex picks its own session id: a new session gets "codex-<pid>"; `resume <id>` reuses <id>.
 log="$FAKE_LOG_DIR/${SESSIONS_ID:-noid}.log"
 mkdir -p "$FAKE_LOG_DIR"
 { for a in "$@"; do printf '%s\n' "$a"; done; printf 'pwd=%s\n---\n' "$(pwd)"; } >> "$log"
@@ -16,7 +14,6 @@ done
 [ -z "$id" ] && id="codex-$$"
 if [ -f "$FAKE_LOG_DIR/fail-once" ]; then rm -f "$FAKE_LOG_DIR/fail-once"; exit 1; fi
 hook() { printf '%s' "$2" | "$SESSIONS_BIN" hook "$1" --agent codex >/dev/null 2>&1; }
-# Real Codex fires SessionStart only with the first prompt; FAKE_CODEX_LAZY mimics that.
 [ -z "$FAKE_CODEX_LAZY" ] && hook SessionStart "{\"session_id\":\"$id\",\"source\":\"startup\",\"transcript_path\":\"$FAKE_LOG_DIR/$id.jsonl\"}"
 echo "fake codex ready"
 handle() {

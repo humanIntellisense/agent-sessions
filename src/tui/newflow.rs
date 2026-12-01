@@ -1,4 +1,3 @@
-//! New-session flow: type → folder → name → optional first task (not for shells) → (created) attach?
 use super::input::{complete_path, expand_tilde, LineInput};
 use super::ui::truncate;
 use crate::store::{suggest_name, validate_name, Kind, SessionRecord, Store};
@@ -11,7 +10,6 @@ use ratatui::widgets::{Clear, Paragraph};
 use ratatui::Frame;
 use std::path::{Path, PathBuf};
 
-/// Where the flow started, kept so Esc can walk back to the type step.
 #[derive(Debug, Clone, PartialEq)]
 pub struct Origin {
     pub cwd: PathBuf,
@@ -28,7 +26,6 @@ pub enum NewFlow {
         highlighted: usize,
         recent: Vec<PathBuf>,
         error: Option<String>,
-        /// Folders matching the typed path after Tab; picked one (↑/↓) is filled in by Enter.
         candidates: Vec<String>,
         picked: Option<usize>,
     },
@@ -49,7 +46,6 @@ fn home() -> PathBuf {
     std::env::var_os("HOME").map(PathBuf::from).unwrap_or_else(|| PathBuf::from("/"))
 }
 
-/// A store holding just these names, for name validation and suggestion.
 pub(crate) fn names_store(names: &[String]) -> Store {
     Store {
         sessions: names
@@ -71,7 +67,6 @@ pub(crate) fn names_store(names: &[String]) -> Store {
     }
 }
 
-/// The kinds in the order the type step lists them.
 const KINDS: [Kind; 3] = [Kind::Claude, Kind::Codex, Kind::Shell];
 
 fn kind_title(k: Kind) -> &'static str {
@@ -90,13 +85,11 @@ fn kind_key(k: Kind) -> char {
     }
 }
 
-/// Step numbering: shells have no first-task step.
 fn steps(kind: Kind) -> usize {
     if kind == Kind::Shell { 3 } else { 4 }
 }
 
 impl NewFlow {
-    /// Starts at the type step, with `last_kind` highlighted (Claude if Codex is unavailable).
     pub fn start(recent: &[PathBuf], cwd: &Path, last_kind: Kind, codex_available: bool) -> NewFlow {
         let highlighted = if last_kind == Kind::Codex && !codex_available { Kind::Claude } else { last_kind };
         let origin = Origin { cwd: cwd.to_path_buf(), codex_available };
@@ -155,7 +148,6 @@ impl NewFlow {
                         *self = NewFlow::Type { highlighted: kind, origin, recent };
                         return FlowResult::Continue;
                     }
-                    // with a candidate list showing, ↑/↓ move through it
                     KeyCode::Up if !candidates.is_empty() => picked = picked.map(|p| p.saturating_sub(1)),
                     KeyCode::Down if !candidates.is_empty() => {
                         picked = Some(picked.map_or(0, |p| (p + 1).min(candidates.len() - 1)));
@@ -298,7 +290,6 @@ impl NewFlow {
                 }
                 let home = home();
                 if !candidates.is_empty() {
-                    // keep the list short on a phone: a window around the picked one
                     const SHOWN: usize = 8;
                     let first = picked.map_or(0, |p| p.saturating_sub(SHOWN - 1));
                     for (i, c) in candidates.iter().enumerate().skip(first).take(SHOWN) {

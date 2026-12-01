@@ -10,7 +10,6 @@ fn rec(t: &TestEnv, name: &str) -> sessions::store::SessionRecord {
     Store::load(&t.paths).unwrap().find(name).unwrap().clone()
 }
 
-/// Wait until the fake has been launched `n` times for this session id.
 fn launches(t: &TestEnv, id: &str, n: usize) -> Vec<String> {
     TestEnv::wait_until(Duration::from_secs(5), || t.log(id).matches("---").count() >= n);
     t.log(id).split("---\n").map(str::to_string).filter(|s| !s.trim().is_empty()).collect()
@@ -122,7 +121,6 @@ fn failed_resume_sets_error() {
     let report = ops::restore_all(&ctx);
     assert_eq!(report.failed.len(), 1);
     assert!(rec(&t, "a").last_restore_error.is_some());
-    // a later successful start clears the error
     Store::update(&t.paths, |s| {
         s.find_mut("a").unwrap().agent_session_id = "fine".into();
         Ok(())
@@ -209,7 +207,6 @@ fn failed_tmux_rename_leaves_store_unchanged() {
     let t = TestEnv::new();
     let ctx = t.ctx();
     ops::create(&ctx, Kind::Claude, "a", &t.mkdir("a"), None).unwrap();
-    // a tmux session not known to the store occupies the target name, so tmux refuses
     t.tmux.new_session("b", t.root.path(), &[], &["cat".to_string()]).unwrap();
     assert!(ops::rename(&ctx, "a", "b").is_err());
     assert!(Store::load(&t.paths).unwrap().find("a").is_some());
@@ -218,7 +215,6 @@ fn failed_tmux_rename_leaves_store_unchanged() {
 
 #[test]
 fn dotted_name_is_rejected_before_anything_starts() {
-    // tmux before 3.5 renames "example.com" to "example_com", so such a session could never be found
     let t = TestEnv::new();
     let ctx = t.ctx();
     let err = ops::create(&ctx, Kind::Claude, "example.com", &t.mkdir("example.com"), None).unwrap_err();
@@ -239,7 +235,6 @@ fn retry_after_failed_first_start_creates_not_resumes() {
     let l = t.launch_args(&r.id);
     assert_eq!(l.len(), 2);
     assert_eq!(&l[1][0..2], ["--session-id", r.agent_session_id.as_str()]);
-    // once Claude has started (SessionStart hook), later starts resume
     assert!(TestEnv::wait_until(Duration::from_secs(5), || rec(&t, "a").started));
     t.tmux.kill_server();
     ops::start(&ctx, "a", StartMode::Auto).unwrap();
@@ -254,7 +249,6 @@ fn restore_interrupted_keeps_transcript_path() {
     t.tmux.kill_server();
     let st = Status { transcript_path: Some("/t/a.jsonl".into()), ..Status::new(State::Working) };
     write_status(&t.paths, &r.id, &st).unwrap();
-    // the restart is a fresh fake that reports its own transcript; check the marker write in between
     let report_status = {
         let ctx2 = ops::Ctx { claude_bin: "/bin/false".into(), ..ctx.clone() };
         ops::restore_all(&ctx2);
@@ -406,7 +400,6 @@ fn rename_busy_shell_sets_no_pending_rename() {
 
 #[test]
 fn codex_start_creates_writable_root() {
-    // Codex's sandbox fails to start if a writable root is missing.
     let t = TestEnv::new();
     assert!(!t.paths.handoffs_root().exists());
     ops::create(&t.ctx(), Kind::Codex, "c", &t.mkdir("c"), None).unwrap();
@@ -415,7 +408,6 @@ fn codex_start_creates_writable_root() {
 
 #[test]
 fn codex_restart_clears_stale_working_status() {
-    // Real Codex sends no hook until the first prompt, so a stale status must not linger.
     let t = TestEnv::new();
     let mut ctx = t.ctx();
     let r = ops::create(&ctx, Kind::Codex, "c", &t.mkdir("c"), None).unwrap();

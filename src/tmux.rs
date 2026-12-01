@@ -5,7 +5,6 @@ use std::io::Write;
 use std::path::{Path, PathBuf};
 use std::process::{Command, Output, Stdio};
 
-/// A dedicated tmux server: `tmux -L <socket> -f <conf>`. Never the user's own tmux.
 #[derive(Debug, Clone)]
 pub struct Tmux {
     pub socket: String,
@@ -48,7 +47,6 @@ impl Tmux {
         Ok(String::from_utf8_lossy(&out.stdout).into_owned())
     }
 
-    /// Names of running sessions; no server means none.
     pub fn list_sessions(&self) -> Result<HashSet<String>> {
         let out = self.run(&["list-sessions", "-F", "#{session_name}"])?;
         if !out.status.success() {
@@ -61,12 +59,11 @@ impl Tmux {
         Ok(String::from_utf8_lossy(&out.stdout).lines().map(str::to_string).collect())
     }
 
-    /// Foreground command of each running session's first pane (e.g. "zsh", "npm").
     pub fn pane_commands(&self) -> Result<std::collections::HashMap<String, String>> {
         let out = self.run(&["list-panes", "-a", "-F", "#{session_name}\t#{pane_current_command}"])?;
         let mut map = std::collections::HashMap::new();
         if !out.status.success() {
-            return Ok(map); // no server: nothing running
+            return Ok(map);
         }
         for line in String::from_utf8_lossy(&out.stdout).lines() {
             if let Some((name, cmd)) = line.split_once('\t') {
@@ -112,7 +109,6 @@ impl Tmux {
         self.run_ok(&["send-keys", "-t", &pane(name), "-l", text]).map(|_| ())
     }
 
-    /// Paste (possibly multi-line) text as one bracketed paste when the app asks for it.
     pub fn paste_text(&self, name: &str, text: &str) -> Result<()> {
         let buffer = format!("sessions-paste-{}", uuid::Uuid::new_v4().simple());
         let mut child = self
@@ -135,14 +131,12 @@ impl Tmux {
         self.run_ok(&["capture-pane", "-p", "-t", &pane(name)])
     }
 
-    /// A command that attaches the current terminal; returns when the client detaches.
     pub fn attach_command(&self, name: &str) -> Command {
         let mut c = self.base();
         c.args(["attach-session", "-t", &exact(name)]);
         c
     }
 
-    /// Type `text` + Enter into the session without waiting (used from hooks, which must not block).
     pub fn send_line_detached(&self, name: &str, text: &str) {
         let target = pane(name);
         let _ = self
@@ -154,13 +148,11 @@ impl Tmux {
             .spawn();
     }
 
-    /// Load tmux.conf into the running server.
     pub fn source_conf(&self) -> Result<()> {
         let conf = self.conf.display().to_string();
         self.run_ok(&["source-file", &conf]).map(|_| ())
     }
 
-    /// Keys bound to `detach-client` in the root table of the running server.
     pub fn root_detach_keys(&self) -> Result<Vec<String>> {
         let out = self.run_ok(&["list-keys", "-T", "root"])?;
         Ok(out
@@ -173,7 +165,6 @@ impl Tmux {
             .collect())
     }
 
-    /// Remove a key binding from the root table (no prefix needed).
     pub fn unbind_root(&self, key: &str) -> Result<()> {
         self.run_ok(&["unbind-key", "-n", key]).map(|_| ())
     }
@@ -183,12 +174,10 @@ impl Tmux {
     }
 }
 
-/// Arguments after `tmux -L … -f …` for a detached new session.
 pub fn new_session_args(name: &str, dir: &Path, env: &[(String, String)], argv: &[String]) -> Vec<String> {
     let mut a: Vec<String> = ["new-session", "-d", "-s", name, "-c"].map(String::from).to_vec();
     a.push(dir.display().to_string());
     a.push("--".into());
-    // `env K=V prog…` instead of `-e K=V`, which needs tmux >= 3.2.
     if !env.is_empty() {
         a.push("env".into());
         a.extend(env.iter().map(|(k, v)| format!("{k}={v}")));
@@ -197,13 +186,10 @@ pub fn new_session_args(name: &str, dir: &Path, env: &[(String, String)], argv: 
     a
 }
 
-/// `=name:` matches the session name exactly (not by prefix); the trailing `:` stops tmux
-/// reading a `.` in the name as a window.pane separator.
 fn exact(name: &str) -> String {
     format!("={name}:")
 }
 
-/// Active pane of the exactly-named session.
 fn pane(name: &str) -> String {
     format!("={name}:")
 }

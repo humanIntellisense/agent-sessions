@@ -25,7 +25,6 @@ fn rec(t: &TestEnv, name: &str) -> sessions::store::SessionRecord {
     Store::load(&t.paths).unwrap().find(name).unwrap().clone()
 }
 
-/// Create a session and wait until the fake reports it idle (SessionStart → done).
 fn ready(t: &TestEnv, ctx: &ops::Ctx, name: &str) -> sessions::store::SessionRecord {
     let r = ops::create(ctx, Kind::Claude, name, &t.mkdir(name), None).unwrap();
     assert!(TestEnv::wait_until(Duration::from_secs(5), || read_status(&t.paths, &r.id)
@@ -239,7 +238,7 @@ fn keep_handoffs_from_config() {
     assert!(sleep::wake(&ctx, None)[0].1.is_ok());
     assert!(TestEnv::wait_until(Duration::from_secs(5), || read_status(&t.paths, &r.id)
         .is_some_and(|s| s.state == State::Done)));
-    std::thread::sleep(Duration::from_millis(1100)); // hand-off file names carry the second
+    std::thread::sleep(Duration::from_millis(1100));
     let out = sleep::sleep_sessions(&ctx, None, &timings()).unwrap();
     assert!(out[0].handoff_ok, "{:?}", out[0]);
     assert_eq!(std::fs::read_dir(&dir).unwrap().count(), 1);

@@ -39,12 +39,11 @@ fn settings() -> App {
     a
 }
 
-/// Filter to one setting by name and open it.
 fn open(a: &mut App, name: &str) -> Action {
     a.on_key(key('/'));
     typed(a, name);
-    a.on_key(code(KeyCode::Enter)); // end filter typing
-    a.on_key(code(KeyCode::Enter)) // edit
+    a.on_key(code(KeyCode::Enter));
+    a.on_key(code(KeyCode::Enter))
 }
 
 #[test]
@@ -53,7 +52,6 @@ fn settings_lists_sections_and_values() {
     let s = render(&a, 45, 20);
     assert!(s.contains("settings") && s.contains("general"), "{s}");
     assert!(s.contains("recent_folders") && s.contains("20"), "{s}");
-    // move to the sleep section (general, claude, codex, shell, program_search, sleep)
     for _ in 0..5 {
         a.on_key(code(KeyCode::Right));
     }
@@ -133,7 +131,7 @@ fn reset_needs_confirm() {
     c.ui.phone_tabs = 2;
     a.set_config(c);
     open(&mut a, "phone_tabs");
-    a.on_key(code(KeyCode::Esc)); // close the editor
+    a.on_key(code(KeyCode::Esc));
     assert_eq!(a.on_key(key('d')), Action::None);
     assert!(render(&a, 45, 20).contains("y/n"));
     assert_eq!(a.on_key(key('y')), Action::ResetSetting { key: "ui.phone_tabs".into() });
@@ -231,7 +229,7 @@ fn failed_tmux_apply_is_retried_on_next_reload() {
     config::ensure_file(&file).unwrap();
     let conf = ctx.paths.tmux_conf();
     let _ = std::fs::remove_file(&conf);
-    std::fs::create_dir_all(&conf).unwrap(); // tmux.conf can't be written
+    std::fs::create_dir_all(&conf).unwrap();
     let mut a = App::new(vec![], PathBuf::from("/"));
     assert!(sessions::tui::save_setting(&mut ctx, &mut a, "tmux.mouse", Some(&Value::Bool(true))).is_err());
     std::fs::remove_dir(&conf).unwrap();

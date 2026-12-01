@@ -1,5 +1,3 @@
-//! Rendering. Works from ~20 columns (phone) up. Below 100 columns the preview sits under the
-//! list of tabs; from 100 columns it sits to the right.
 use super::app::{App, Confirm, Mode};
 use crate::status::State;
 use crate::store::Kind;
@@ -11,8 +9,6 @@ use ratatui::widgets::{Block, Borders, Clear, Paragraph};
 use ratatui::Frame;
 
 
-/// Cut `s` to at most `w` characters, ending in "…" when shortened.
-/// Keep the end of a path: "…/projects/sessions", cut at a "/" when one fits.
 pub fn truncate_left(s: &str, w: usize) -> String {
     let n = s.chars().count();
     if n <= w {
@@ -27,7 +23,6 @@ pub fn truncate_left(s: &str, w: usize) -> String {
     std::iter::once('…').chain(tail[cut..].iter().copied()).collect()
 }
 
-/// Width of the shortest useful form of a path: "…/<folder name>".
 fn short_dir_len(s: &str) -> usize {
     let name = s.rsplit('/').next().unwrap_or(s).chars().count();
     (name + 2).min(s.chars().count())
@@ -46,11 +41,9 @@ pub fn truncate(s: &str, w: usize) -> String {
     out
 }
 
-/// The colours the list is drawn with (`[theme]` in sessions.conf). Defaults: Catppuccin Mocha.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct Theme {
     pub background: Color,
-    /// a little lighter than the background; with 256 colours see tui::colors
     pub selected: Color,
     pub text: Color,
     pub name: Color,
@@ -96,7 +89,6 @@ const SPINNER: [&str; 10] = ["⠋", "⠙", "⠹", "⠸", "⠼", "⠴", "⠦", "�
 pub const SELECTED_BAR: &str = "▌";
 
 pub fn spinner_frame(now_ms: u128) -> &'static str {
-    // one frame per redraw (tui::FRAME is 250 ms)
     SPINNER[(now_ms / 250 % SPINNER.len() as u128) as usize]
 }
 
@@ -127,7 +119,6 @@ fn status_glyph(s: State, spinner: bool) -> &'static str {
     if s == State::Working && spinner { spinner_frame(now_ms()) } else { glyph(s) }
 }
 
-/// How many 2-line tabs to show on a phone, given the rows shared by the list and the preview.
 pub fn list_tabs_visible(height: u16, n: usize, max_tabs: usize) -> usize {
     let h = height as usize;
     let min_preview = if h >= 2 + 8 { 8 } else { 3 };
@@ -138,16 +129,13 @@ fn tab_lines(row: &Row, width: usize, selected: bool, t: &Theme, spinner: bool) 
     let bg = if selected { t.selected } else { t.background };
     let base = Style::default().bg(bg);
     let color = status_color(row.state, t);
-    // the left edge of a tab: a thick purple bar down both lines of the selected one
     let edge = || if selected { Span::styled(SELECTED_BAR, Style::default().fg(t.folder)) } else { Span::raw(" ") };
 
-    // line 1: " name  ✻ 48k ……… 2m "
-    // the token count is Claude-only; other kinds show a dim kind marker before the name
     let claude = row.kind == Kind::Claude;
     let tokens = if claude { format!("  ✻ {}", format_tokens(row.tokens)) } else { String::new() };
     let marker = if claude { String::new() } else { format!("{} ", row.kind.marker()) };
     let age = row.age.clone();
-    let tail = tokens.chars().count() + age.chars().count() + 1; // "  ✻ 48k" + age + " "
+    let tail = tokens.chars().count() + age.chars().count() + 1;
     let name = truncate(&row.name, width.saturating_sub(2 + marker.chars().count() + tail).max(1));
     let pad1 = width.saturating_sub(1 + marker.chars().count() + name.chars().count() + tail).max(1);
     let mut spans = vec![
@@ -164,17 +152,13 @@ fn tab_lines(row: &Row, width: usize, selected: bool, t: &Theme, spinner: bool) 
     spans.push(Span::styled(format!("{age} "), Style::default().fg(t.muted)));
     let line1 = Line::from(spans).style(base);
 
-    // line 2: " ~/dir ……… ● waiting feedback · tag "
-    // Priority when space is short: status, then the folder's own name, then tags and errors,
-    // then the rest of the path.
     let label = match row.kind {
-        // a shell shows "idle" or the program running in it
         Kind::Shell if row.state == State::Working => row.message.as_deref().unwrap_or("running"),
         Kind::Shell if row.state == State::Done => "idle",
         _ => status_label(row.state),
     };
     let status = truncate(&format!("{} {label}", status_glyph(row.state, spinner)), width.saturating_sub(2).max(1));
-    let avail = width.saturating_sub(2 + status.chars().count() + 2); // edges + a gap of 2
+    let avail = width.saturating_sub(2 + status.chars().count() + 2);
     let dir_min = if avail >= 5 { truncate_left(&row.dir_short, short_dir_len(&row.dir_short).min(avail)).chars().count() } else { 0 };
     let mut extra_room = avail - dir_min;
     let mut fit_extra = |text: String| -> Option<String> {
@@ -201,7 +185,6 @@ fn tab_lines(row: &Row, width: usize, selected: bool, t: &Theme, spinner: bool) 
     vec![line1, Line::from(spans).style(base)]
 }
 
-/// Draw up to `max_tabs` tabs (None: as many as fit), scrolled so the selection is visible.
 fn draw_list(f: &mut Frame, app: &App, area: Rect, max_tabs: Option<usize>) {
     let t = &app.theme;
     let rows = app.visible_rows();

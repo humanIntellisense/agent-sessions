@@ -75,7 +75,6 @@ fn validate_name_rules() {
     for ok in ["server-admin", "a_b-c1"] {
         assert!(validate_name(ok, &s, None).is_ok(), "{ok}");
     }
-    // no dots: tmux before 3.5 silently renames "a.b" to "a_b"
     for bad in ["", "has space", "x/y", "ä", "a:b", "example.com"] {
         assert!(validate_name(bad, &s, None).is_err(), "{bad}");
     }

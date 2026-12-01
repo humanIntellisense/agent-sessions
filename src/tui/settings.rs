@@ -1,5 +1,3 @@
-//! The settings screen (opened with `keys.settings`, Ctrl+S by default). Every setting comes from
-//! [`crate::config::SETTINGS`]; this screen only edits values and asks the caller to save them.
 use super::app::App;
 use super::input::LineInput;
 use super::ui::truncate;
@@ -11,7 +9,6 @@ use ratatui::text::{Line, Span};
 use ratatui::widgets::{Block, Clear, Padding, Paragraph, Wrap};
 use ratatui::Frame;
 
-/// What the settings screen asks the app to do after a key press.
 #[derive(Debug, Clone, PartialEq)]
 pub enum SettingsResult {
     Continue,
@@ -25,17 +22,12 @@ pub enum SettingsResult {
 enum Sub {
     #[default]
     Browse,
-    /// typing a filter
     Filter,
-    /// one-line editor
     Edit { input: LineInput },
-    /// waiting for the new key
     Capture,
-    /// d pressed: y resets
     ConfirmReset,
 }
 
-/// State of the settings screen.
 #[derive(Debug, Clone, Default, PartialEq)]
 pub struct SettingsView {
     section: usize,
@@ -45,7 +37,6 @@ pub struct SettingsView {
     error: Option<String>,
 }
 
-/// Section names in table order.
 pub fn sections() -> Vec<&'static str> {
     let mut v: Vec<&'static str> = Vec::new();
     for s in SETTINGS {
@@ -56,7 +47,6 @@ pub fn sections() -> Vec<&'static str> {
     v
 }
 
-/// A value as typed in the editor or shown in the list.
 pub fn value_text(v: &Value) -> String {
     match v {
         Value::Bool(b) => b.to_string(),
@@ -78,7 +68,6 @@ fn shown_value(s: &Setting, v: &Value) -> String {
     }
 }
 
-/// The text form of a key press for a key setting (`ctrl+b`, `n`, `enter`).
 fn key_name(key: &KeyEvent) -> Option<String> {
     let ctrl = key.modifiers.contains(KeyModifiers::CONTROL);
     Some(match key.code {
@@ -92,7 +81,6 @@ fn key_name(key: &KeyEvent) -> Option<String> {
     })
 }
 
-/// Check a new value for a list key against the other keys (no clashes).
 fn check_key_clash(config: &Config, key: &str, value: &str) -> Result<(), String> {
     if !key.starts_with("keys.") {
         return Ok(());
@@ -125,7 +113,6 @@ fn check_key_clash(config: &Config, key: &str, value: &str) -> Result<(), String
 }
 
 impl SettingsView {
-    /// The settings listed: the current section, or every match of the filter.
     pub fn visible(&self) -> Vec<&'static Setting> {
         let f = self.filter.to_ascii_lowercase();
         if f.is_empty() {
@@ -319,7 +306,6 @@ pub fn draw(f: &mut Frame, area: Rect, app: &App, view: &SettingsView) {
         (l, r)
     };
 
-    // the list
     let items = view.visible();
     let lw = list_area.width as usize;
     let h = list_area.height as usize;
@@ -337,7 +323,6 @@ pub fn draw(f: &mut Frame, area: Rect, app: &App, view: &SettingsView) {
         let name = if view.filter.is_empty() { s.name().to_string() } else { s.key.to_string() };
         let sw = swatch(&v).filter(|_| s.kind == SettingKind::Color);
         let sw_w = if sw.is_some() { 3 } else { 0 };
-        // the name keeps priority; the value gets the rest (at least 6 columns)
         let val = truncate(&shown_value(s, &v), lw.saturating_sub(name.chars().count() + 4 + sw_w).max(6));
         let right = val.chars().count() + sw_w;
         let mark = if changed { "•" } else { " " };
@@ -357,7 +342,6 @@ pub fn draw(f: &mut Frame, area: Rect, app: &App, view: &SettingsView) {
     }
     f.render_widget(Paragraph::new(lines), list_area);
 
-    // help for the selected setting
     if let Some(s) = view.selected() {
         let default = shown_value(s, &Value::from(s.default));
         let help = vec![
@@ -371,7 +355,6 @@ pub fn draw(f: &mut Frame, area: Rect, app: &App, view: &SettingsView) {
         f.render_widget(Paragraph::new(help).block(block).wrap(Wrap { trim: true }), help_area);
     }
 
-    // the bottom line: editor, prompts, errors, messages
     let sel_name = view.selected().map(|s| s.name()).unwrap_or("");
     let (text, style) = match (&view.sub, &view.error) {
         (_, Some(e)) if !matches!(view.sub, Sub::Edit { .. }) => (e.clone(), Style::default().fg(t.error)),

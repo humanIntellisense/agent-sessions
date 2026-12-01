@@ -1,6 +1,4 @@
 #!/usr/bin/env bash
-# Stand-in for `claude` in integration tests.
-# Logs argv + cwd to $FAKE_LOG_DIR/$SESSIONS_ID.log, simulates hooks via "$SESSIONS_BIN" hook <Event>.
 log="$FAKE_LOG_DIR/${SESSIONS_ID:-noid}.log"
 mkdir -p "$FAKE_LOG_DIR"
 { for a in "$@"; do printf '%s\n' "$a"; done; printf 'pwd=%s\n---\n' "$(pwd)"; } >> "$log"

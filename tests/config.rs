@@ -18,7 +18,6 @@ fn default_file_parses_to_defaults() {
 
 #[test]
 fn table_matches_struct() {
-    // every table key is read by Config, and the defaults agree with today's behaviour
     let c = Config::default();
     assert_eq!(c.ui.phone_tabs, 5);
     assert_eq!(c.ui.wide_columns, 100);
@@ -116,7 +115,6 @@ fn default_file_comments_every_setting() {
     }
 }
 
-// ---- saving (Task 2) ----
 use sessions::config::{reset_value, set_value, value_for, Value};
 
 fn read(p: &Path) -> String {

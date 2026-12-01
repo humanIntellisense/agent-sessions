@@ -7,7 +7,6 @@ use std::path::Path;
 pub const HOOK_EVENTS: [&str; 7] =
     ["SessionStart", "UserPromptSubmit", "PreToolUse", "PostToolUse", "Notification", "Stop", "SessionEnd"];
 
-/// Codex hook events wired to `sessions hook <Event> --agent codex`.
 pub const CODEX_HOOK_EVENTS: [&str; 8] = [
     "SessionStart",
     "UserPromptSubmit",
@@ -19,8 +18,6 @@ pub const CODEX_HOOK_EVENTS: [&str; 8] = [
     "SessionEnd",
 ];
 
-/// Command-line flags that give one Codex run our hooks, without touching `~/.codex`. Trust is
-/// bypassed because these hooks only call our own binary.
 pub fn codex_hook_flags(bin: &Path) -> Vec<String> {
     let bin = shell_words::quote(&bin.display().to_string()).into_owned();
     let mut v = vec!["--dangerously-bypass-hook-trust".to_string(), "-c".to_string(), "features.hooks=true".to_string()];
@@ -37,7 +34,6 @@ pub fn codex_hook_flags(bin: &Path) -> Vec<String> {
     v
 }
 
-/// `ctrl+<char>` (the `tmux.detach_key` form) → tmux key syntax, e.g. `C-q`.
 pub fn tmux_key(key: &str) -> Result<String, String> {
     let lower = key.trim().to_ascii_lowercase();
     let mut chars = lower.strip_prefix("ctrl+").ok_or("use ctrl+<letter>, e.g. ctrl+q")?.chars();
@@ -47,8 +43,6 @@ pub fn tmux_key(key: &str) -> Result<String, String> {
     }
 }
 
-/// A usable `tmux.detach_key`: `ctrl+<character>`, and not Ctrl+B, which tmux takes as its own
-/// prefix key before any binding, so it could never detach.
 pub fn check_detach_key(key: &str) -> Result<String, String> {
     let k = tmux_key(key)?;
     let c = k.trim_start_matches("C-").chars().next().unwrap_or(' ');
@@ -87,19 +81,15 @@ bind -n {key} detach-client
     )
 }
 
-/// The detach key bound in a generated tmux.conf, if any.
 fn bound_detach_key(conf: &str) -> Option<String> {
     conf.lines().find_map(|l| l.strip_prefix("bind -n ")?.strip_suffix(" detach-client").map(str::to_string))
 }
 
-/// Regenerate tmux.conf from the settings and load it into the running sessions server, dropping
-/// the old detach key if it changed. Without a running server there is nothing more to do.
 pub fn apply_tmux_settings(ctx: &crate::ops::Ctx) -> Result<()> {
     ensure_generated(&ctx.paths, &ctx.sessions_bin, &ctx.config)?;
     if ctx.tmux.list_sessions().unwrap_or_default().is_empty() {
         return Ok(());
     }
-    // the keys bound on the server, not in the file: the file may already have been rewritten
     let old = ctx.tmux.root_detach_keys().unwrap_or_default();
     ctx.tmux.source_conf()?;
     let new = bound_detach_key(&tmux_conf_contents(&ctx.config.tmux));
@@ -109,8 +99,6 @@ pub fn apply_tmux_settings(ctx: &crate::ops::Ctx) -> Result<()> {
     Ok(())
 }
 
-/// Claude Code settings passed with `--settings`: every hook calls `sessions hook <Event>`, and
-/// Claude may read and write the hand-off folder (outside the project) without asking.
 pub fn hooks_settings_json(bin: &Path, handoffs_root: &Path) -> Value {
     let bin = shell_words::quote(&bin.display().to_string()).into_owned();
     let mut hooks = serde_json::Map::new();
@@ -122,7 +110,6 @@ pub fn hooks_settings_json(bin: &Path, handoffs_root: &Path) -> Value {
         hooks.insert(ev.to_string(), json!([entry]));
     }
     let root = handoffs_root.display().to_string();
-    // In permission rules `//` starts an absolute path.
     let rule = |tool: &str| format!("{tool}(/{root}/**)");
     json!({
         "hooks": hooks,
@@ -133,7 +120,6 @@ pub fn hooks_settings_json(bin: &Path, handoffs_root: &Path) -> Value {
     })
 }
 
-/// Write tmux.conf and the hooks settings file (pointing at the current binary).
 pub fn ensure_generated(paths: &Paths, sessions_bin: &Path, config: &crate::config::Config) -> Result<()> {
     write_if_changed(&paths.tmux_conf(), tmux_conf_contents(&config.tmux).as_bytes())?;
     let hooks = serde_json::to_vec_pretty(&hooks_settings_json(sessions_bin, &paths.handoffs_root()))?;
@@ -147,7 +133,6 @@ fn write_if_changed(path: &Path, bytes: &[u8]) -> Result<()> {
     write_atomic(path, bytes)
 }
 
-// ---------- autostart ----------
 
 const UNIT_NAME: &str = "sessions-restore.service";
 const LAUNCHD_LABEL: &str = "dev.sessions.restore";
@@ -224,7 +209,6 @@ pub fn cron_line(bin: &Path) -> String {
     format!("@reboot {} restore --wait-network {CRON_TAG}", quoted(bin))
 }
 
-/// Drop any line we added before, then append `line` (if any).
 pub fn merge_crontab(existing: &str, line: Option<&str>) -> String {
     let mut out: String = existing
         .lines()
@@ -291,7 +275,6 @@ fn write_crontab(contents: &str) -> Result<()> {
     Ok(())
 }
 
-/// What `install` says about Codex, which is optional.
 pub fn codex_install_note(found: Option<&Path>) -> String {
     match found {
         Some(p) => format!("Codex: {} (remembered for starts at boot)", p.display()),
@@ -299,7 +282,6 @@ pub fn codex_install_note(found: Option<&Path>) -> String {
     }
 }
 
-/// One-time setup. Prints what it did; returns the autostart method chosen.
 pub fn install(paths: &Paths, bin: &Path, config: &crate::config::Config) -> Result<Autostart> {
     ensure_generated(paths, bin, config)?;
     let home = home()?;
@@ -385,7 +367,6 @@ pub fn uninstall(paths: &Paths, purge: bool) -> Result<()> {
     Ok(())
 }
 
-// ---------- requirements ----------
 
 pub fn hint_for_os_release(contents: &str) -> String {
     let field = |key: &str| {
@@ -422,7 +403,6 @@ pub fn tmux_install_hint() -> String {
     hint_for_os_release(&std::fs::read_to_string("/etc/os-release").unwrap_or_default())
 }
 
-/// Wait until api.anthropic.com:443 accepts a TCP connection, retrying every 2 s.
 pub fn wait_network(timeout: std::time::Duration) -> bool {
     use std::net::{TcpStream, ToSocketAddrs};
     let start = std::time::Instant::now();

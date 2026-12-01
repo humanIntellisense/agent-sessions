@@ -34,13 +34,11 @@ pub struct Status {
     pub updated_at: DateTime<Utc>,
     #[serde(default)]
     pub interrupted: bool,
-    /// Claude's conversation log, reported by the SessionStart hook; used for the token count.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub transcript_path: Option<std::path::PathBuf>,
 }
 
 impl Status {
-    /// A new status that keeps what outlives a state change (the transcript path).
     pub fn after(prev: Option<&Status>, state: State) -> Self {
         Status { transcript_path: prev.and_then(|p| p.transcript_path.clone()), ..Status::new(state) }
     }
@@ -50,7 +48,6 @@ impl Status {
     }
 }
 
-/// Missing or unparsable status file → None.
 pub fn read_status(paths: &Paths, id: &str) -> Option<Status> {
     let raw = std::fs::read_to_string(paths.status_file(id)).ok()?;
     serde_json::from_str(&raw).ok()

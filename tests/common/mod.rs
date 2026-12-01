@@ -89,7 +89,6 @@ impl TestEnv {
 }
 
 impl TestEnv {
-    /// Argument lists of every launch of the fake for this session id, oldest first.
     pub fn launch_args(&self, id: &str) -> Vec<Vec<String>> {
         self.log(id)
             .split("---\n")

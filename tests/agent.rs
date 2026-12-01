@@ -103,7 +103,6 @@ fn find_program_uses_path_then_cache() {
 fn fish_gets_fish_quoting() {
     let args = vec!["a b".to_string(), "it's".to_string(), r"c\d".to_string()];
     assert_eq!(shell_argv("/usr/bin/fish", &args), ["/usr/bin/fish", "-lc", r"'a b' 'it\'s' 'c\\d'"]);
-    // POSIX shells keep POSIX quoting
     assert_eq!(shell_argv("/bin/zsh", &args)[2], shell_words::join(&args));
 }
 
@@ -134,7 +133,6 @@ fn locate_codex_override_then_path() {
     assert_eq!(locate_codex(None, Some(pv.as_ref()), &home, &paths, &Config::default()), Some(bin.join("codex").display().to_string()));
 }
 
-// ---- settings (config Task 3) ----
 use sessions::config::Config;
 
 #[test]

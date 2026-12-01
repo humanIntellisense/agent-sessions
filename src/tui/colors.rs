@@ -1,8 +1,3 @@
-//! Fit the theme's 24-bit colours to what the terminal can show. A terminal that does not
-//! understand 24-bit colour codes reads them as unrelated basic colours (JuiceSSH, sending
-//! TERM=linux, paints the whole screen teal with black text), so unless the terminal says it
-//! supports them the frame is converted to the nearest colours of the 256-colour palette. There
-//! is no 16-colour mode: crossterm writes even the basic colours as 256-colour codes.
 use super::ui::Theme;
 use ratatui::buffer::Buffer;
 use ratatui::style::Color;
@@ -18,7 +13,6 @@ impl Depth {
         Depth::from_env(std::env::var("COLORTERM").ok().as_deref())
     }
 
-    /// From the `ui.colors` setting: "truecolor", "256", or "auto" (ask the terminal).
     pub fn from_setting(setting: &str) -> Depth {
         match setting {
             "truecolor" => Depth::TrueColor,
@@ -35,7 +29,6 @@ impl Depth {
     }
 }
 
-/// Convert every 24-bit colour in the frame to one the terminal understands.
 pub fn adapt(buf: &mut Buffer, depth: Depth, theme: &Theme) {
     if depth == Depth::TrueColor {
         return;
@@ -46,9 +39,6 @@ pub fn adapt(buf: &mut Buffer, depth: Depth, theme: &Theme) {
     }
 }
 
-/// The selected row's colour with 256 colours. The selection is meant to be a subtle step from the
-/// background; on the grey ramp (or when both round to the same colour) it becomes the background's
-/// neighbouring grey in the selection's direction, so it neither vanishes nor jumps.
 fn selected_256(theme: &Theme) -> Option<u8> {
     let (Color::Rgb(sr, sg, sb), Color::Rgb(br, bgg, bb)) = (theme.selected, theme.background) else { return None };
     let (sel, bg) = (to_256(sr, sg, sb), to_256(br, bgg, bb));
@@ -75,7 +65,6 @@ pub fn convert(c: Color, depth: Depth, theme: &Theme) -> Color {
     }
 }
 
-/// Nearest entry of the xterm 256-colour palette: the 6×6×6 cube or the grey ramp.
 pub fn to_256(r: u8, g: u8, b: u8) -> u8 {
     const LEVELS: [u8; 6] = [0, 95, 135, 175, 215, 255];
     let near = |v: u8| -> usize {
@@ -114,7 +103,6 @@ mod tests {
         assert_eq!(to_256(0, 0, 0), 16);
         assert_eq!(to_256(255, 255, 255), 231);
         assert_eq!(to_256(255, 0, 0), 196);
-        // the dark theme background lands on a dark grey, not a colour
         let bg = to_256(0x1e, 0x1e, 0x2e);
         assert!((232..=236).contains(&bg) || bg == 17 || bg == 16, "got {bg}");
     }
@@ -139,7 +127,6 @@ mod tests {
         for (b, s) in [(br, sr), (bg, sg), (bb, sb)] {
             assert!(s > b && s - b <= 16, "each channel a little lighter: {b} -> {s}");
         }
-        // 256 colours: greys 232..=255 get lighter as the index grows
         let (Color::Indexed(b256), Color::Indexed(s256)) =
             (convert(theme.background, Depth::Ansi256, &theme), convert(theme.selected, Depth::Ansi256, &theme))
         else {

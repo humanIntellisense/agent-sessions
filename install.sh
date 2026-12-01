@@ -1,7 +1,4 @@
 #!/bin/sh
-# Install the latest `sessions` release binary.
-#   curl -fsSL https://raw.githubusercontent.com/humanIntellisense/agent-sessions/main/install.sh | sh
-# Options (environment): SESSIONS_INSTALL_DIR (default ~/.local/bin), SESSIONS_VERSION (e.g. v0.2.1).
 set -eu
 repo="humanIntellisense/agent-sessions"
 dir="${SESSIONS_INSTALL_DIR:-$HOME/.local/bin}"

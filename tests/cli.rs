@@ -37,7 +37,6 @@ fn sleep_then_wake_via_cli() {
     let t = TestEnv::new();
     let d = t.mkdir("demo");
     assert!(run(&t, &["new", "demo", "--dir", d.to_str().unwrap()]).status.success());
-    // wait for the fake to settle (SessionStart → done)
     std::thread::sleep(std::time::Duration::from_millis(500));
     let o = run(&t, &["sleep"]);
     assert!(stdout(&o).contains("1 asleep"), "{}", stdout(&o));
@@ -103,7 +102,6 @@ fn new_kind_shell_cli() {
     assert!(String::from_utf8_lossy(&o.stderr).contains("no first task"));
 }
 
-/// A PATH with tmux's folder and the system folders, but no codex.
 fn tmux_only_path() -> String {
     let out = Command::new("sh").args(["-c", "command -v tmux"]).output().unwrap();
     let tmux = std::path::PathBuf::from(String::from_utf8_lossy(&out.stdout).trim());
@@ -120,7 +118,6 @@ fn new_kind_codex_without_codex_fails_cleanly() {
         .args(["new", "c1", "--kind", "codex", "--dir", d.to_str().unwrap()])
         .envs(t.env.iter().cloned())
         .env("SESSIONS_CLAUDE_BIN", TestEnv::fake_claude())
-        // keep tmux reachable (Homebrew puts it in /opt/homebrew/bin) but hide any codex
         .env("PATH", tmux_only_path())
         .env("HOME", t.root.path())
         .env_remove("SESSIONS_CODEX_BIN")
@@ -187,7 +184,6 @@ fn config_program_used_without_env() {
         .unwrap_or(false)));
 }
 
-// ---- sessions config (config Task 8) ----
 
 #[test]
 fn config_path_prints_file() {
@@ -226,7 +222,7 @@ fn config_reset_yes_restores_defaults_and_backup() {
 fn config_reset_without_yes_needs_an_answer() {
     let t = TestEnv::new();
     std::fs::write(t.paths.config_file(), "[ui]\nphone_tabs = 2\n").unwrap();
-    let o = run(&t, &["config", "reset"]); // stdin is empty: no answer
+    let o = run(&t, &["config", "reset"]);
     assert!(!o.status.success());
     assert_eq!(std::fs::read_to_string(t.paths.config_file()).unwrap(), "[ui]\nphone_tabs = 2\n");
 }
@@ -234,7 +230,6 @@ fn config_reset_without_yes_needs_an_answer() {
 #[test]
 fn config_edit_runs_editor() {
     let t = TestEnv::new();
-    // a stand-in editor that works with GNU and BSD (macOS) tools alike
     let ed = t.root.path().join("ed.sh");
     std::fs::write(&ed, "#!/bin/sh\nsed 's/phone_tabs = 5/phone_tabs = 4/' \"$1\" > \"$1.tmp\" && mv \"$1.tmp\" \"$1\"\n").unwrap();
     use std::os::unix::fs::PermissionsExt;

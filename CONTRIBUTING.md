@@ -49,6 +49,7 @@ cargo run
 - Write a test that fails before your change and passes after it. UI changes can be tested with ratatui's `TestBackend` (see `tests/tui_list.rs`).
 - `cargo test` and `cargo clippy --all-targets -- -D warnings` must pass.
 - Keep the app usable at 45 columns and keyboard-only.
+- No comments in the code (no `//`, `///` or `#` comments, no docstrings): clear names and tests carry the meaning.
 - If you change how the list looks, regenerate the screenshots: `scripts/demo/screenshots.sh` (needs Chrome or Chromium and ImageMagick).
 - A new setting goes in `src/config/schema.rs` (with its help text) and in the manual's settings table; the tests check both.
 - Add a line to `CHANGELOG.md` under "Unreleased".

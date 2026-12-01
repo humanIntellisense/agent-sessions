@@ -21,7 +21,6 @@ fn typ(f: &mut NewFlow, s: &str, names: &[String]) {
         assert_eq!(f.on_key(key(c), names), FlowResult::Continue);
     }
 }
-/// A new-session flow past the type step, with Claude picked.
 fn start(recent: &[PathBuf], cwd: &Path) -> NewFlow {
     let mut f = NewFlow::start(recent, cwd, Kind::Claude, true);
     assert_eq!(f.on_key(code(KeyCode::Enter), &[]), FlowResult::Continue);
@@ -73,7 +72,6 @@ fn complete_path_unique_and_common_prefix() {
     assert_eq!(text(&format!("{r}/alp"), Path::new("/")), None);
     assert_eq!(text(&format!("{r}/zz"), Path::new("/")), None);
     assert_eq!(text(&format!("{r}/.h"), Path::new("/")), Some(format!("{r}/.hidden/")));
-    // ~ expands to home
     assert_eq!(text("~/be", &root), Some(format!("{r}/beta/")));
 }
 
@@ -124,7 +122,6 @@ fn folder_tab_shows_candidates_and_arrows_pick_one() {
     }
     f.on_key(code(KeyCode::Down), &[]);
     f.on_key(code(KeyCode::Down), &[]);
-    // Enter on a highlighted candidate fills it in and stays on the folder step
     assert_eq!(f.on_key(code(KeyCode::Enter), &[]), FlowResult::Continue);
     match &f {
         NewFlow::Folder { input, candidates, .. } => {
@@ -133,7 +130,6 @@ fn folder_tab_shows_candidates_and_arrows_pick_one() {
         }
         other => panic!("{other:?}"),
     }
-    // typing hides the list again
     f.on_key(code(KeyCode::Tab), &[]);
     f.on_key(key('x'), &[]);
     assert!(matches!(&f, NewFlow::Folder { candidates, .. } if candidates.is_empty()));
@@ -158,7 +154,6 @@ fn folder_candidates_render() {
 #[test]
 fn new_flow_recent_then_name_then_prompt() {
     let d = tempfile::tempdir().unwrap();
-    // resolved: on macOS the temp folder sits behind the /var -> /private/var link
     let root = d.path().canonicalize().unwrap();
     let a = root.join("infra");
     let b = root.join("My Blog");
@@ -201,7 +196,6 @@ fn new_flow_digit_picks_recent_and_empty_prompt_is_none() {
 #[test]
 fn new_flow_typed_path_wins() {
     let d = tempfile::tempdir().unwrap();
-    // resolved: on macOS the temp folder sits behind the /var -> /private/var link
     let root = d.path().canonicalize().unwrap();
     let a = root.join("a");
     let typed = root.join("typed");

@@ -1,15 +1,12 @@
-//! Configurable keys for the session list (`[keys]` in sessions.conf).
 use crate::config::Keys;
 use ratatui::crossterm::event::{KeyCode, KeyEvent, KeyModifiers};
 
-/// One key: a character (case matters: `S` is Shift+s), or Ctrl+character, or a named key.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub struct KeySpec {
     pub code: KeyCode,
     pub ctrl: bool,
 }
 
-/// Parse a key setting: `"n"`, `"S"`, `"/"`, `"ctrl+s"`, `"enter"`, `"esc"`, `"tab"`, `"up"`, `"down"`.
 pub fn parse_key(s: &str) -> Result<KeySpec, String> {
     let s = s.trim();
     let named = |n: &str| match n {
@@ -48,7 +45,6 @@ impl KeySpec {
         }
     }
 
-    /// How the key is shown in help: `n`, `Ctrl+S`, `Enter`.
     pub fn label(&self) -> String {
         let base = match self.code {
             KeyCode::Char(c) if self.ctrl => c.to_ascii_uppercase().to_string(),
@@ -64,7 +60,6 @@ impl KeySpec {
     }
 }
 
-/// Configurable actions in the session list.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum ListAction {
     New,
@@ -82,7 +77,6 @@ pub enum ListAction {
     Up,
 }
 
-/// Each action with its setting name and value.
 fn entries(k: &Keys) -> [(ListAction, &'static str, &str); 13] {
     use ListAction::*;
     [
@@ -124,8 +118,6 @@ fn slot<'a>(k: &'a mut Keys, key: &str) -> &'a mut String {
     }
 }
 
-/// Why a key cannot be used for a list action, if it can't (fixed keys stay fixed so nobody is
-/// locked out: Enter, Esc, 1–9, y, Ctrl+C, and the arrows except for moving).
 pub fn reserved(action_key: &str, k: &KeySpec) -> Option<String> {
     let why = match (k.code, k.ctrl) {
         (KeyCode::Enter, _) => "Enter opens a session",
@@ -143,9 +135,6 @@ pub fn reserved(action_key: &str, k: &KeySpec) -> Option<String> {
     Some(format!("{} is reserved ({why})", k.label()))
 }
 
-/// Check the list keys: each must parse, not be reserved, and not clash with another. Every
-/// offending entry goes back to its default (repeating until nothing clashes); returns the keys
-/// to use and a warning per problem.
 pub fn validate_keys(keys: &Keys) -> (Keys, Vec<String>) {
     let defaults = crate::config::Config::default().keys;
     let mut k = keys.clone();
@@ -178,7 +167,7 @@ pub fn validate_keys(keys: &Keys) -> (Keys, Vec<String>) {
         }
         let changed: Vec<&str> = clashing.iter().copied().filter(|key| value(&k, key) != value(&defaults, key)).collect();
         if changed.is_empty() {
-            break; // only defaults left: they never clash with each other
+            break;
         }
         warnings.push(format!("{}: the same key is used twice — using the defaults", clashing.join(", ")));
         for key in changed {
@@ -188,7 +177,6 @@ pub fn validate_keys(keys: &Keys) -> (Keys, Vec<String>) {
     (k, warnings)
 }
 
-/// The list keys, ready to match key presses.
 #[derive(Debug, Clone)]
 pub struct Keymap {
     keys: Vec<(ListAction, KeySpec)>,

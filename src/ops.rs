@@ -11,31 +11,24 @@ use std::collections::HashSet;
 use std::path::{Path, PathBuf};
 use std::time::Duration;
 
-/// Everything operations need; tests swap in a fake claude, a throwaway tmux socket and a short grace.
 #[derive(Debug, Clone)]
 pub struct Ctx {
     pub paths: Paths,
     pub tmux: Tmux,
     pub shell: String,
     pub claude_bin: String,
-    /// None when codex is not installed: Codex sessions then cannot start.
     pub codex_bin: Option<String>,
     pub sessions_bin: PathBuf,
     pub start_grace: Duration,
     pub extra_env: Vec<(String, String)>,
-    /// Settings from sessions.conf (defaults where the file has none or a bad value).
     pub config: Config,
-    /// What was wrong in sessions.conf, if anything.
     pub config_warnings: Vec<String>,
 }
 
-/// The shell sessions run in: `shell.program` if set, else the login shell.
 pub fn configured_shell(config: &Config) -> String {
     Some(config.shell.program.trim()).filter(|s| !s.is_empty()).map(str::to_string).unwrap_or_else(login_shell)
 }
 
-/// A program's path: the environment override, else the configured path, else a PATH/cache/
-/// search-folder lookup.
 pub fn resolve_program(
     name: &str,
     env_override: Option<String>,
@@ -82,8 +75,6 @@ impl Ctx {
         Ok(ctx)
     }
 
-    /// Use new settings: program paths, shell and start timeout are worked out again
-    /// (environment variables still win).
     pub fn apply_config(&mut self, config: Config) {
         let home = std::env::var_os("HOME").map(PathBuf::from).unwrap_or_default();
         let path_var = std::env::var_os("PATH");
@@ -109,8 +100,6 @@ impl Ctx {
     }
 }
 
-/// The codex program: `override_bin` (SESSIONS_CODEX_BIN) if non-empty, else `codex.program`,
-/// else a PATH/cache/search-folder lookup.
 pub fn locate_codex(
     override_bin: Option<String>,
     path_var: Option<&std::ffi::OsStr>,
@@ -129,8 +118,6 @@ pub fn locate_codex(
     )
 }
 
-/// Status for a Codex session as it starts. Codex sends no hook until its first prompt, so a stale
-/// state must not linger: working when it starts with a task, otherwise ready. Keeps `interrupted`.
 pub fn codex_start_status(prev: Option<&Status>, has_prompt: bool) -> Status {
     let state = if has_prompt { State::Working } else { State::Done };
     Status { interrupted: prev.is_some_and(|s| s.interrupted), ..Status::after(prev, state) }
@@ -138,10 +125,8 @@ pub fn codex_start_status(prev: Option<&Status>, has_prompt: bool) -> Status {
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum StartMode {
-    /// Wake from a hand-off if the session is asleep with one, otherwise resume.
     Auto,
     Resume,
-    /// New, empty conversation in the same folder.
     Fresh,
 }
 
@@ -161,11 +146,8 @@ fn spawn(ctx: &Ctx, rec: &SessionRecord, launch: &Launch) -> Result<()> {
     }
     let argv = launch_argv(ctx, rec, launch)?;
     if rec.kind == Kind::Codex {
-        // Codex's sandbox fails to start if a writable root is missing.
         let root = ctx.paths.handoffs_root();
         std::fs::create_dir_all(&root).with_context(|| format!("creating {}", root.display()))?;
-        // Codex sends no hook until its first prompt: start it as ready, not with a stale
-        // working/stopped/asleep state, keeping the interrupted mark.
         let has_prompt = matches!(launch, Launch::New { prompt: Some(_), .. });
         let prev = read_status(&ctx.paths, &rec.id);
         write_status(&ctx.paths, &rec.id, &codex_start_status(prev.as_ref(), has_prompt))?;
@@ -190,7 +172,6 @@ fn set_error(ctx: &Ctx, id: &str, err: Option<String>) {
     });
 }
 
-/// After spawning, wait once for `start_grace`; anything gone by then failed to start.
 fn confirm(ctx: &Ctx, spawned: Vec<(String, String)>, results: &mut Vec<(String, Result<()>)>) {
     if spawned.is_empty() {
         return;
@@ -210,7 +191,6 @@ fn confirm(ctx: &Ctx, spawned: Vec<(String, String)>, results: &mut Vec<(String,
 }
 
 pub fn create(ctx: &Ctx, kind: Kind, name: &str, dir: &Path, prompt: Option<&str>) -> Result<SessionRecord> {
-    // Checked before the record is saved, so a refusal leaves nothing behind.
     if kind == Kind::Shell && prompt.is_some() {
         bail!("shell sessions take no first task");
     }
@@ -230,7 +210,6 @@ pub fn create(ctx: &Ctx, kind: Kind, name: &str, dir: &Path, prompt: Option<&str
             name: name.to_string(),
             dir: dir.clone(),
             kind,
-            // Claude takes the id we choose; Codex reports its own from its first hook.
             agent_session_id: if kind == Kind::Claude { uuid::Uuid::new_v4().to_string() } else { String::new() },
             created_at: Utc::now(),
             last_restore_error: None,
@@ -261,7 +240,6 @@ pub fn start(ctx: &Ctx, name: &str, mode: StartMode) -> Result<()> {
         .unwrap_or_else(|| Err(anyhow!("no session named {name}")))
 }
 
-/// Decide the launch for one record, persisting any new Claude session id before spawning.
 fn plan_launch(ctx: &Ctx, name: &str, mode: StartMode) -> Result<(SessionRecord, Launch)> {
     Store::update(&ctx.paths, |s| {
         let rec = s.find_mut(name).ok_or_else(|| anyhow!("no session named {name}"))?;
@@ -283,7 +261,6 @@ fn plan_launch(ctx: &Ctx, name: &str, mode: StartMode) -> Result<(SessionRecord,
             rec.started = false;
             Launch::New { claude_id: rec.agent_session_id.clone(), prompt: None }
         } else if !rec.started || rec.agent_session_id.is_empty() {
-            // Claude never got going under this id (e.g. the first start failed): create it.
             Launch::New { claude_id: rec.agent_session_id.clone(), prompt: None }
         } else {
             Launch::Resume { claude_id: rec.agent_session_id.clone() }
@@ -292,7 +269,6 @@ fn plan_launch(ctx: &Ctx, name: &str, mode: StartMode) -> Result<(SessionRecord,
     })
 }
 
-/// A new conversation id: ours for Claude, empty for Codex (it reports its own).
 fn fresh_id(kind: Kind) -> String {
     if kind == Kind::Claude { uuid::Uuid::new_v4().to_string() } else { String::new() }
 }
@@ -322,7 +298,6 @@ pub fn start_many(ctx: &Ctx, names: &[String], mode: StartMode) -> Vec<(String, 
     results
 }
 
-/// Start every saved session that is not running. Never stops at one failure.
 pub fn restore_all(ctx: &Ctx) -> RestoreReport {
     let store = match Store::load(&ctx.paths) {
         Ok(s) => s,
@@ -333,7 +308,6 @@ pub fn restore_all(ctx: &Ctx) -> RestoreReport {
     let alive = running(ctx);
     let mut names = Vec::new();
     for rec in store.sessions.iter().filter(|r| !alive.contains(&r.name)) {
-        // shells have no agent turn to interrupt
         if rec.sleep.is_none() && rec.kind != Kind::Shell {
             let prev = read_status(&ctx.paths, &rec.id);
             let was_busy = prev.as_ref().is_some_and(|s| matches!(s.state, State::Working | State::Waiting));
@@ -361,7 +335,6 @@ pub fn delete(ctx: &Ctx, name: &str) -> Result<()> {
             .iter()
             .position(|r| r.name == name)
             .ok_or_else(|| anyhow!("no session named {name}"))?;
-        // tmux first: if stopping Claude fails, the record stays so nothing is orphaned.
         if running(ctx).contains(name) {
             ctx.tmux.kill_session(name)?;
         }
@@ -376,7 +349,6 @@ pub fn rename(ctx: &Ctx, old: &str, new: &str) -> Result<()> {
     let rec = Store::update(&ctx.paths, |s| {
         let id = s.find(old).ok_or_else(|| anyhow!("no session named {old}"))?.id.clone();
         validate_name(new, s, Some(&id)).map_err(|e| anyhow!(e))?;
-        // tmux first: the store is saved only if the tmux rename worked.
         if is_running {
             ctx.tmux.rename_session(old, new)?;
         }
@@ -387,7 +359,6 @@ pub fn rename(ctx: &Ctx, old: &str, new: &str) -> Result<()> {
     if !is_running {
         return Ok(());
     }
-    // `/rename` is a Claude command; other kinds are renamed in tmux and the store only.
     if rec.kind != Kind::Claude {
         return Ok(());
     }
@@ -406,7 +377,6 @@ pub fn rename(ctx: &Ctx, old: &str, new: &str) -> Result<()> {
     Ok(())
 }
 
-/// Current list rows plus the store they came from.
 pub fn load_rows(ctx: &Ctx) -> Result<(Vec<crate::view::Row>, Store)> {
     let store = Store::load(&ctx.paths)?;
     let alive = running(ctx);
@@ -416,8 +386,6 @@ pub fn load_rows(ctx: &Ctx) -> Result<(Vec<crate::view::Row>, Store)> {
             Some(s) => {
                 statuses.insert(r.id.clone(), s);
             }
-            // Started but no hook has run yet: Claude may be showing a screen that needs the user.
-            // (shells never show such screens: skip the tmux call)
             None if alive.contains(&r.name) && r.kind != Kind::Shell => {
                 let pane = ctx.tmux.capture_pane(&r.name).unwrap_or_default();
                 if let Some(msg) = crate::view::pane_blocker(&pane, r.kind) {

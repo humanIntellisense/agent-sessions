@@ -61,7 +61,7 @@ fn keys_move_and_attach() {
         a.on_key(code(KeyCode::Enter)),
         Action::Start { name: "old".into(), mode: StartMode::Auto, attach: true }
     );
-    a.on_key(key('j')); // clamps at the end
+    a.on_key(key('j'));
     a.on_key(key('k'));
     assert_eq!(a.on_key(code(KeyCode::Enter)), Action::Attach("api".into()));
 }
@@ -284,7 +284,6 @@ fn narrow_and_long_text_no_panic() {
     }
     let lines = render(&a, 30, 12, None);
     assert!(lines.iter().any(|l| l.contains("● waiting")), "{}", lines.join("\n"));
-    // tiny terminal must not panic either
     render(&a, 5, 2, None);
     let mut h = app();
     h.on_key(key('?'));
@@ -311,7 +310,7 @@ fn quit_during_sleep_needs_confirmation() {
     a.sleeping = true;
     assert_eq!(a.on_key(key('q')), Action::None);
     assert!(a.flash.as_deref().unwrap().contains("still sleeping"), "{:?}", a.flash);
-    assert_eq!(a.on_key(key('j')), Action::None); // any other key disarms
+    assert_eq!(a.on_key(key('j')), Action::None);
     assert_eq!(a.on_key(key('q')), Action::None);
     assert_eq!(a.on_key(key('q')), Action::Quit);
     a.sleeping = false;
@@ -329,12 +328,11 @@ fn tab_lines_align_to_the_same_right_edge() {
     assert_eq!(l1[44], ' ', "{}", lines[y]);
     assert_eq!(l2[44], ' ', "{}", lines[y + 1]);
     assert_eq!(&l1[42..44], &['2', 'm']);
-    assert_eq!(l2[43], 'k'); // "…feedback" ends one column before the edge, like the age
+    assert_eq!(l2[43], 'k');
 }
 
 #[test]
 fn spinner_advances_once_per_redraw() {
-    // redraw is every 250 ms: each redraw should show the next frame, not skip frames
     assert_ne!(ui::spinner_frame(0), ui::spinner_frame(250));
     assert_eq!(ui::spinner_frame(0), ui::spinner_frame(249));
 }
@@ -367,7 +365,6 @@ fn folder_name_wins_over_long_tags() {
         assert!(lines[y + 1].contains("website"), "w={w}: {}", lines[y + 1]);
         assert!(lines[y + 1].contains("stopped"), "w={w}: {}", lines[y + 1]);
     }
-    // wide enough: everything shows in full
     let lines = render(&a, 90, 20, None);
     let y = find(&lines, "demo");
     assert!(lines[y + 1].contains("~/Documents/projects/sessions") && lines[y + 1].contains("no hand-off"), "{}", lines[y + 1]);
@@ -405,7 +402,6 @@ fn tabs_show_kind_markers() {
     assert!(!lines[find(&lines, "shelly")].contains("✻"), "{all}");
 }
 
-// ---- settings (config Task 5) ----
 
 #[test]
 fn custom_theme_colors_render() {
@@ -478,7 +474,6 @@ fn default_kind_setting() {
     assert!(matches!(&a.mode, Mode::New(NewFlow::Type { highlighted: Kind::Shell, .. })), "last is the default");
 }
 
-// ---- keys (config Task 6) ----
 use sessions::tui::keymap::{parse_key, validate_keys, KeySpec};
 
 fn ctrl(c: char) -> KeyEvent {
@@ -554,7 +549,6 @@ fn key_clash_falls_back() {
     for w in ["keys.new", "keys.delete", "keys.quit", "keys.help", "keys.filter"] {
         assert!(warnings.iter().any(|x| x.contains(w)), "{w}: {warnings:?}");
     }
-    // a chain: resetting one clash to its default must not leave a new clash
     let mut k = defaults.clone();
     k.sleep = "n".into();
     k.start = "z".into();
@@ -617,18 +611,15 @@ fn arrows_only_in_their_own_direction() {
 
 #[test]
 fn zz_sleeps_all() {
-    // z on a running session asks; z again sleeps every session
     let mut a = app();
     assert_eq!(a.on_key(key('z')), Action::None);
     assert_eq!(a.on_key(key('z')), Action::Sleep(None));
-    // z on a stopped session only notes it; z again still sleeps all
     let mut a = app();
     for _ in 0..3 {
         a.on_key(key('j'));
     }
     assert_eq!(a.on_key(key('z')), Action::None);
     assert_eq!(a.on_key(key('z')), Action::Sleep(None));
-    // another key in between breaks the pair
     let mut a = app();
     for _ in 0..3 {
         a.on_key(key('j'));

@@ -1,4 +1,3 @@
-//! TUI state and key handling. Pure: no I/O, so it is testable without a terminal.
 use super::input::LineInput;
 use super::newflow::{FlowResult, NewFlow};
 use crate::ops::StartMode;
@@ -10,7 +9,6 @@ use std::path::PathBuf;
 #[derive(Debug, Clone, PartialEq)]
 pub enum Confirm {
     Delete(String),
-    /// Empty = all running sessions.
     Sleep(Vec<String>),
 }
 
@@ -34,13 +32,9 @@ pub enum Action {
     Create { kind: crate::store::Kind, name: String, dir: PathBuf, prompt: Option<String>, attach: bool },
     Delete(String),
     Rename { old: String, new: String },
-    /// None = all running sessions.
     Sleep(Option<Vec<String>>),
-    /// Write one setting to sessions.conf.
     SaveSetting { key: String, value: crate::config::Value },
-    /// Put one setting back to its default.
     ResetSetting { key: String },
-    /// Edit a long text setting in $VISUAL/$EDITOR.
     EditExternal { key: String },
 }
 
@@ -53,22 +47,14 @@ pub struct App {
     pub flash: Option<String>,
     pub recent_dirs: Vec<PathBuf>,
     pub cwd: PathBuf,
-    /// A sleep is running in the background; quitting would abandon it half-way.
     pub sleeping: bool,
-    /// Kind offered first by the new-session flow.
     pub last_kind: crate::store::Kind,
-    /// False when the codex program was not found: Codex is greyed out.
     pub codex_available: bool,
-    /// Settings in force (see [`App::set_config`]).
     pub config: crate::config::Config,
-    /// Colours built from `config.theme`.
     pub theme: crate::tui::ui::Theme,
-    /// List keys built from `config.keys`.
     pub keys: super::keymap::Keymap,
-    /// tmux settings last applied to the sessions server (None: not yet, or the last try failed).
     pub tmux_applied: Option<crate::config::Tmux>,
     quit_armed: bool,
-    /// The sleep key was just pressed on a session that isn't running: pressing it again sleeps all.
     sleep_armed: bool,
 }
 
@@ -77,14 +63,12 @@ pub fn is_running(state: State) -> bool {
 }
 
 impl App {
-    /// Use new settings (at start and whenever sessions.conf changes).
     pub fn set_config(&mut self, config: crate::config::Config) {
         self.theme = crate::tui::ui::Theme::from_config(&config.theme);
         self.keys = super::keymap::Keymap::new(&config.keys);
         self.config = config;
     }
 
-    /// Kind offered first for a new session: `general.default_kind`, or the one used last.
     pub fn preferred_kind(&self) -> crate::store::Kind {
         use crate::store::Kind;
         match self.config.general.default_kind.as_str() {
@@ -116,7 +100,6 @@ impl App {
         }
     }
 
-    /// Replace the rows, keeping the same session selected if it still exists.
     pub fn set_rows(&mut self, rows: Vec<Row>) {
         let current = self.selected_row().map(|r| r.name.clone());
         self.rows = rows;
@@ -192,7 +175,6 @@ impl App {
                 self.clamp();
                 Action::None
             }
-            // the sleep key twice (zz): sleep every running session
             Mode::Confirm(Confirm::Sleep(names))
                 if !names.is_empty() && self.keys.action(&key) == Some(super::keymap::ListAction::Sleep) =>
             {

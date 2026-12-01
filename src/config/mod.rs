@@ -1,5 +1,3 @@
-//! Settings: `sessions.conf` (TOML) in the config folder. Every setting is described once in
-//! [`schema::SETTINGS`]; [`Config`] is the typed view the rest of the code reads.
 mod file;
 pub mod schema;
 
@@ -11,7 +9,6 @@ use std::cell::RefCell;
 use std::collections::{HashMap, HashSet};
 use std::path::Path;
 
-/// A validated setting value.
 #[derive(Debug, Clone, PartialEq)]
 pub enum Value {
     Bool(bool),
@@ -81,7 +78,6 @@ pub struct Ui {
     pub spinner: bool,
     pub colors: String,
 }
-/// Colours as "#rrggbb".
 #[derive(Debug, Clone, PartialEq)]
 pub struct Theme {
     pub background: String,
@@ -135,7 +131,6 @@ pub struct Config {
     pub keys: Keys,
 }
 
-/// Reads a full set of values (defaults filled in) and records which keys were read.
 struct Reader<'a> {
     values: &'a HashMap<&'static str, Value>,
     read: RefCell<HashSet<&'static str>>,
@@ -252,7 +247,6 @@ impl Config {
         Config::from_reader(&Reader { values, read: RefCell::new(HashSet::new()) })
     }
 
-    /// The current value of a setting, for display and comparison with its default.
     pub fn value(&self, key: &str) -> Option<Value> {
         current_values(self).remove(key)
     }
@@ -264,7 +258,6 @@ impl Default for Config {
     }
 }
 
-/// Table keys that [`Config`] never reads (should be none; checked by a test).
 pub fn unread_keys() -> Vec<&'static str> {
     let values = defaults();
     let r = Reader { values: &values, read: RefCell::new(HashSet::new()) };
@@ -273,7 +266,6 @@ pub fn unread_keys() -> Vec<&'static str> {
     SETTINGS.iter().map(|s| s.key).filter(|k| !read.contains(k)).collect()
 }
 
-/// Every setting's current value, keyed like the table.
 fn current_values(c: &Config) -> HashMap<&'static str, Value> {
     let b = |v: bool| Value::Bool(v);
     let i = |v: i64| Value::Int(v);
@@ -337,17 +329,13 @@ fn current_values(c: &Config) -> HashMap<&'static str, Value> {
     ])
 }
 
-/// A loaded configuration and what was wrong with the file, if anything.
 #[derive(Debug, Clone, PartialEq)]
 pub struct Loaded {
     pub config: Config,
     pub warnings: Vec<String>,
-    /// The whole file could not be read (bad TOML, not UTF-8, no permission): `config` is all
-    /// defaults. A running list keeps its current settings instead.
     pub unreadable: bool,
 }
 
-/// Check one value from the file against its setting.
 pub fn check(setting: &Setting, item: &toml_edit::Item) -> Result<Value, String> {
     let v = item.as_value().ok_or("expected a value, found a table")?;
     let text = || v.as_str().map(str::to_string).ok_or("expected text in quotes");
@@ -400,7 +388,6 @@ pub fn check(setting: &Setting, item: &toml_edit::Item) -> Result<Value, String>
     }
 }
 
-/// "#rrggbb" → (r, g, b).
 pub fn parse_color(s: &str) -> Option<(u8, u8, u8)> {
     let hex = s.strip_prefix('#')?;
     if hex.len() != 6 || !hex.chars().all(|c| c.is_ascii_hexdigit()) {
@@ -410,8 +397,6 @@ pub fn parse_color(s: &str) -> Option<(u8, u8, u8)> {
     Some(((n >> 16) as u8, (n >> 8) as u8, n as u8))
 }
 
-/// Load settings. A missing file gives the defaults; anything wrong in the file is reported in
-/// `warnings` and that setting keeps its default. Never fails on file contents.
 pub fn load(path: &Path) -> Result<Loaded> {
     let raw = match std::fs::read_to_string(path) {
         Ok(r) => r,
@@ -468,7 +453,6 @@ fn load_str(raw: &str, path: &Path) -> Loaded {
     Loaded { config, warnings, unreadable: false }
 }
 
-/// The user's editor: `$VISUAL`, then `$EDITOR`, then `vi`.
 pub fn editor() -> String {
     ["VISUAL", "EDITOR"]
         .iter()
@@ -476,7 +460,6 @@ pub fn editor() -> String {
         .unwrap_or_else(|| "vi".to_string())
 }
 
-/// Open `path` in the user's editor (which may carry arguments, e.g. "code -w") and wait for it.
 pub fn open_in_editor(path: &Path) -> Result<()> {
     let editor = editor();
     let status = std::process::Command::new("sh")

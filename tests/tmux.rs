@@ -58,7 +58,6 @@ fn quoting_survives_two_shells() {
     assert!(TestEnv::wait_until(Duration::from_secs(5), || t.log("qid").contains("---")));
     let log = t.log("qid");
     assert!(log.lines().any(|l| l == prompt), "log: {log}");
-    // macOS: /var is a symlink to /private/var, and the shell may report either form
     let canon = dir.canonicalize().unwrap();
     assert!(
         log.contains(&format!("pwd={}", canon.display())) || log.contains(&format!("pwd={}", dir.display())),
@@ -101,7 +100,6 @@ fn similar_names_are_targeted_exactly() {
 
 #[test]
 fn new_session_does_not_need_tmux_3_2() {
-    // `new-session -e` needs tmux >= 3.2; env must go through argv instead.
     let args = sessions::tmux::new_session_args(
         "n",
         std::path::Path::new("/d"),
@@ -137,7 +135,6 @@ fn pane_commands_reports_foreground() {
     let t = TestEnv::new();
     let sh = vec!["sleep".to_string(), "30".to_string()];
     t.tmux.new_session("a", t.root.path(), &[], &sh).unwrap();
-    // right after spawning, tmux itself is briefly the foreground command
     let ok = TestEnv::wait_until(Duration::from_secs(3), || {
         t.tmux.pane_commands().unwrap().get("a").map(String::as_str) == Some("sleep")
     });
@@ -182,8 +179,6 @@ fn apply_tmux_settings_without_server_is_ok() {
 
 #[test]
 fn detach_key_changed_while_list_closed_reaches_server() {
-    // the conf on disk already has the new key (ensure_generated ran first); the old binding
-    // must still be found on the server and removed
     let t = TestEnv::new();
     let mut ctx = t.ctx();
     sessions::install::ensure_generated(&ctx.paths, &ctx.sessions_bin, &ctx.config).unwrap();

@@ -1,4 +1,3 @@
-//! Terminal UI: list of sessions, attach with Enter, back with Ctrl+Q.
 pub mod app;
 pub mod colors;
 pub mod input;
@@ -16,7 +15,6 @@ use ratatui::DefaultTerminal;
 use std::sync::mpsc;
 use std::time::Duration;
 
-/// Redraw often enough for the spinner; data and the preview reload every `ui.refresh_ms`.
 const FRAME: Duration = Duration::from_millis(250);
 static DEPTH: std::sync::OnceLock<colors::Depth> = std::sync::OnceLock::new();
 
@@ -31,7 +29,6 @@ fn refresh(ctx: &Ctx, app: &mut App) {
     }
 }
 
-/// When sessions.conf last changed (modified time and size), to notice edits made by hand.
 pub type Stamp = Option<(std::time::SystemTime, u64)>;
 
 pub fn config_mtime(ctx: &Ctx) -> Stamp {
@@ -39,11 +36,9 @@ pub fn config_mtime(ctx: &Ctx) -> Stamp {
     Some((m.modified().ok()?, m.len()))
 }
 
-/// Read sessions.conf again and use it everywhere; tmux gets the new tmux settings if they changed.
 fn reload_config(ctx: &mut Ctx, app: &mut App) -> Result<Vec<String>> {
     let loaded = crate::config::load(&ctx.paths.config_file())?;
     if loaded.unreadable {
-        // most likely half-written by an editor: keep what is in use until it can be read
         return Ok(loaded.warnings);
     }
     ctx.apply_config(loaded.config.clone());
@@ -53,8 +48,6 @@ fn reload_config(ctx: &mut Ctx, app: &mut App) -> Result<Vec<String>> {
     Ok(loaded.warnings)
 }
 
-/// Give the sessions server the current tmux settings unless they are already applied; a failed
-/// try is repeated on the next reload.
 fn apply_tmux(ctx: &Ctx, app: &mut App) -> Result<()> {
     if app.tmux_applied.as_ref() == Some(&ctx.config.tmux) {
         return Ok(());
@@ -71,7 +64,6 @@ fn warnings_text(w: &[String]) -> Option<String> {
     Some(format!("settings: {first}{more}"))
 }
 
-/// Pick up hand edits of sessions.conf. Returns whether the settings were reloaded.
 pub fn reload_if_changed(ctx: &mut Ctx, app: &mut App, seen: &mut Stamp) -> bool {
     let now = config_mtime(ctx);
     if now == *seen {
@@ -85,8 +77,6 @@ pub fn reload_if_changed(ctx: &mut Ctx, app: &mut App, seen: &mut Stamp) -> bool
     true
 }
 
-/// Save one setting (`None` = back to its default), then use the new settings. Returns the
-/// message to show.
 pub fn save_setting(ctx: &mut Ctx, app: &mut App, key: &str, value: Option<&crate::config::Value>) -> Result<String> {
     let file = ctx.paths.config_file();
     match value {
@@ -99,7 +89,6 @@ pub fn save_setting(ctx: &mut Ctx, app: &mut App, key: &str, value: Option<&crat
     Ok(warnings_text(&warnings).unwrap_or_else(|| format!("{done} · {applies}")))
 }
 
-/// Edit a long text setting in the user's editor. Returns the new text, or None if unchanged.
 fn edit_external(term: &mut DefaultTerminal, ctx: &Ctx, key: &str) -> Result<Option<String>> {
     let current = ctx.config.value(key).map(|v| settings::value_text(&v)).unwrap_or_default();
     let tmp = ctx.paths.state_dir.join(format!("edit-{}.txt", key.replace('.', "-")));
@@ -136,7 +125,6 @@ fn draw(term: &mut DefaultTerminal, app: &App, pv: Option<&str>) -> Result<()> {
     Ok(())
 }
 
-/// Hand the terminal to `tmux attach`; take it back when the user detaches (Ctrl+Q).
 fn attach(term: &mut DefaultTerminal, ctx: &Ctx, name: &str) -> Result<()> {
     ratatui::restore();
     let status = ctx.tmux.attach_command(name).status();
@@ -154,7 +142,6 @@ pub fn run(mut ctx: Ctx) -> Result<()> {
     DEPTH.get_or_init(|| colors::Depth::from_setting(&ctx.config.ui.colors));
     let data_every = Duration::from_millis(ctx.config.ui.refresh_ms);
     app.flash = warnings_text(&ctx.config_warnings);
-    // tmux settings changed while the list was closed reach the running sessions now
     if let Err(e) = apply_tmux(&ctx, &mut app) {
         app.flash = Some(format!("tmux settings: {e:#}"));
     }
@@ -188,7 +175,6 @@ pub fn run(mut ctx: Ctx) -> Result<()> {
             }
             if last_data.elapsed() >= data_every {
                 reload_if_changed(&mut ctx, &mut app, &mut seen);
-                // codex may have been installed while the list is open
                 if ctx.codex_bin.is_none() {
                     let home = std::env::var_os("HOME").map(std::path::PathBuf::from).unwrap_or_default();
                     let path = std::env::var_os("PATH");
@@ -207,7 +193,6 @@ pub fn run(mut ctx: Ctx) -> Result<()> {
     result
 }
 
-/// Show a message while a slow action runs, keeping the last preview on screen.
 pub fn busy<B: ratatui::backend::Backend>(term: &mut ratatui::Terminal<B>, app: &mut App, msg: String, pv: Option<&str>) -> Result<()>
 where
     B::Error: Send + Sync + 'static,
@@ -217,7 +202,6 @@ where
     Ok(())
 }
 
-/// Returns false to quit.
 fn perform(
     term: &mut DefaultTerminal,
     ctx: &mut Ctx,

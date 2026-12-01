@@ -88,7 +88,6 @@ fn notification_permission_sets_waiting_with_message() {
     let s = state(&t);
     assert_eq!(s.state, State::Waiting);
     assert_eq!(s.message.as_deref(), Some("Claude needs your permission to use Bash"));
-    // a tool running again clears waiting
     fire(&t, HookEvent::PostToolUse, "{}");
     let s = state(&t);
     assert_eq!(s.state, State::Working);
@@ -115,8 +114,6 @@ fn stop_sets_done() {
     assert_eq!(state(&t).state, State::Done);
 }
 
-/// At shutdown the dying Claude fires SessionEnd. It must not erase "working" (needed for the
-/// interrupted marker) nor overwrite the status of an already-restarted session.
 #[test]
 fn session_end_keeps_last_state() {
     let t = TestEnv::new();
@@ -162,7 +159,6 @@ fn run_bin(t: &TestEnv, args: &[&str], id: Option<&str>, stdin: &str) -> (i32, D
 #[test]
 fn garbage_and_unknown_ids_are_noops() {
     let t = TestEnv::new();
-    // no config at all yet
     let (code, _) = run_bin(&t, &["hook", "SessionStart"], Some("sid"), "not json");
     assert_eq!(code, 0);
     assert!(!t.paths.sessions_file().exists());

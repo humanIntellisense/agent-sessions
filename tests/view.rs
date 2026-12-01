@@ -185,10 +185,9 @@ fn context_tokens_from_tail() {
             r#"{"input_tokens":4,"cache_creation_input_tokens":1428,"cache_read_input_tokens":33972,"output_tokens":2703}"#,
         ),
         r#"{"type":"assistant","isSidechain":true,"message":{"usage":{"input_tokens":5}}}"#.to_string(),
-        r#"{"type":"assist"#.to_string(), // partial last line
+        r#"{"type":"assist"#.to_string(),
     ]
     .join("\n");
-    // a large prefix that must not be read in full
     let filler = format!("{}\n", "x".repeat(400_000));
     std::fs::write(&p, format!("{filler}{body}")).unwrap();
     assert_eq!(context_tokens(&p), Some(4 + 1428 + 33972 + 2703));
@@ -259,12 +258,10 @@ fn context_tokens_reads_only_when_the_file_changes() {
     let mtime = std::fs::metadata(&p).unwrap().modified().unwrap();
     assert_eq!(context_tokens(&p), Some(11111));
 
-    // same size, same mtime, different bytes: the cached value proves no re-read
     std::fs::write(&p, line("assistant", r#"{"input_tokens":22222}"#)).unwrap();
     std::fs::File::options().write(true).open(&p).unwrap().set_modified(mtime).unwrap();
     assert_eq!(context_tokens(&p), Some(11111));
 
-    // Claude appends a reply: size changes, so it is read again
     let mut body = std::fs::read_to_string(&p).unwrap();
     body.push('\n');
     body.push_str(&line("assistant", r#"{"input_tokens":33333}"#));
@@ -348,7 +345,6 @@ fn codex_pane_blocker() {
 
 #[test]
 fn codex_without_status_is_ready_not_working() {
-    // Codex fires its first hook only with the first prompt: until then it sits at its prompt.
     let r = kinded("cx", Kind::Codex);
     assert_eq!(effective_state(&r, None, true), State::Done);
     assert_eq!(effective_state(&rec("cl"), None, true), State::Working);

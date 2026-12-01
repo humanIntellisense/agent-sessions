@@ -1,13 +1,8 @@
 #!/usr/bin/env bash
-# Stand-in for `claude` and `codex`, used only to render README screenshots
-# (scripts/demo/screenshots.sh). It reports status through the same hooks the real programs call,
-# writes a tiny transcript so Claude tabs show a token count, and prints a short illustrative
-# screen for the preview pane. Called as codex (DEMO_AGENT=codex) it parses codex's arguments.
 id=""; name=""; agent=${DEMO_AGENT:-claude}
 if [ "$agent" = codex ]; then
   [ "$1" = resume ] && { id="$2"; shift 2; }
   [ -z "$id" ] && id="codex-demo-$$"
-  # codex isn't told the session name: ask tmux
   name=$(tmux display-message -p '#S')
 else
   while [ $# -gt 0 ]; do
@@ -85,7 +80,6 @@ case "$name" in
     ;;
 esac
 
-# Answer sleep's hand-off request and /exit like the real thing.
 while IFS= read -r line; do
   case "$line" in
     *"/exit"*) exit 0 ;;

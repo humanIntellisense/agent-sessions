@@ -1,8 +1,4 @@
 #!/usr/bin/env python3
-"""Turn a `tmux capture-pane -e -p` dump into a framed HTML page for a screenshot.
-
-usage: ansi2html.py <capture.ansi> <out.html> <cols> <frame: phone|window> [title]
-"""
 import html
 import re
 import sys

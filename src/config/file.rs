@@ -1,4 +1,3 @@
-//! The settings file on disk: generating it with defaults and comments.
 use super::schema::{DefaultValue, SettingKind, SETTINGS};
 use anyhow::{Context, Result};
 use std::path::Path;
@@ -20,7 +19,6 @@ fn render_default(kind: SettingKind, d: DefaultValue) -> String {
     }
 }
 
-/// The full settings file with every setting at its default, each with a comment.
 pub fn default_file() -> String {
     let mut out = String::from(HEADER);
     let mut section = "";
@@ -35,7 +33,6 @@ pub fn default_file() -> String {
     out
 }
 
-/// Write the default file if there is none. Returns whether it was created.
 pub fn ensure_file(path: &Path) -> Result<bool> {
     if path.exists() {
         return Ok(false);
@@ -51,7 +48,6 @@ use super::schema::{find, Setting};
 use super::{check, Value};
 use toml_edit::{DocumentMut, Item, Table};
 
-/// A setting value as TOML. Multi-line text is written as a `'''` block when it can be.
 pub fn to_toml(v: &Value) -> toml_edit::Value {
     match v {
         Value::Bool(b) => (*b).into(),
@@ -70,7 +66,6 @@ pub fn to_toml(v: &Value) -> toml_edit::Value {
     }
 }
 
-/// Parse what the user typed for a setting. Errors are short, user-facing sentences.
 pub fn value_for(setting: &Setting, input: &str) -> Result<Value, String> {
     let t = input.trim();
     let v = match setting.kind {
@@ -93,8 +88,6 @@ fn help_comment(s: &Setting) -> String {
     format!("# {} ({})\n", s.help, s.applies.text())
 }
 
-/// Change one setting in the file, leaving everything else (comments, order, unknown keys)
-/// as it is. Reads the file fresh, so edits made by hand meanwhile are kept.
 pub fn set_value(path: &Path, key: &str, value: &Value) -> Result<()> {
     let setting = find(key).ok_or_else(|| anyhow::anyhow!("{key}: unknown setting"))?;
     let mut new = to_toml(value);
@@ -121,7 +114,6 @@ pub fn set_value(path: &Path, key: &str, value: &Value) -> Result<()> {
         }
         None => {
             table.insert(name, Item::Value(new));
-            // comments can't go inside { … } (TOML 1.0)
             if !inline && let Some(mut k) = table.key_mut(name) {
                 k.leaf_decor_mut().set_prefix(help_comment(setting));
             }
@@ -134,13 +126,11 @@ pub fn set_value(path: &Path, key: &str, value: &Value) -> Result<()> {
     crate::fsutil::write_atomic(path, out.as_bytes())
 }
 
-/// Put one setting back to its default in the file.
 pub fn reset_value(path: &Path, key: &str) -> Result<()> {
     let setting = find(key).ok_or_else(|| anyhow::anyhow!("{key}: unknown setting"))?;
     set_value(path, key, &Value::from(setting.default))
 }
 
-/// Every setting as a Markdown table (for the manual).
 pub fn markdown_table() -> String {
     let mut out = String::from("| Setting | Default | What it does |\n|---|---|---|\n");
     for s in SETTINGS {

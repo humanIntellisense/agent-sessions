@@ -1,5 +1,3 @@
-//! `sessions hook <Event>`: called by Claude Code hooks inside managed sessions.
-//! Must be fast, must never block or fail Claude: errors go to hook.log, exit code is always 0.
 use crate::paths::Paths;
 use crate::status::{read_status, write_status, State, Status};
 use crate::store::Store;
@@ -23,7 +21,6 @@ pub enum HookEvent {
     SessionEnd,
 }
 
-/// Which agent's hooks are calling: the events overlap but their meaning differs slightly.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Agent {
     Claude,
@@ -59,7 +56,6 @@ impl FromStr for HookEvent {
     }
 }
 
-/// True for notifications that mean the user must act (permission, question), false for the idle reminder.
 fn notification_blocks(input: &Value) -> bool {
     match input.get("notification_type").and_then(Value::as_str) {
         Some("idle_prompt") => false,
@@ -98,7 +94,6 @@ pub fn handle(
         HookEvent::SessionStart => {
             let Some(input) = input else { bail!("SessionStart without JSON input") };
             let claude_id = input.get("session_id").and_then(Value::as_str).map(str::to_string);
-            // Codex's transcript format is not a stable interface: no token count for it.
             if let Some(tp) = input.get("transcript_path").and_then(Value::as_str).filter(|_| agent == Agent::Claude) {
                 status.transcript_path = Some(tp.into());
             }
@@ -136,9 +131,7 @@ pub fn handle(
                 (None, None) => "needs permission".to_string(),
             });
         }
-        // Esc mid-turn in Codex: no Stop follows.
         HookEvent::Interrupt => {}
-        // `/rename` is a Claude command; Codex sessions are renamed in tmux and the store only.
         HookEvent::Stop if agent == Agent::Claude && store.by_id(id).is_some_and(|r| r.pending_rename.is_some()) => {
             let renamed = Store::update(paths, |s| {
                 Ok(s.by_id_mut(id).and_then(|r| r.pending_rename.take().map(|_| r.name.clone())))
@@ -148,14 +141,11 @@ pub fn handle(
             }
         }
         HookEvent::Stop => {}
-        // Running vs stopped comes from tmux. SessionEnd also fires when the machine shuts down,
-        // and must not erase "working" (the interrupted marker needs it) or race a restarted session.
         HookEvent::SessionEnd => return Ok(()),
     }
     write_status(paths, id, &status)
 }
 
-/// Entry point for the CLI. Always returns exit code 0.
 pub fn run_from_env(event_arg: &str, agent_arg: &str) -> i32 {
     let Ok(paths) = Paths::from_env() else { return 0 };
     let result = (|| -> Result<()> {

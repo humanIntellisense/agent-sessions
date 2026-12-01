@@ -6,17 +6,12 @@ use std::path::PathBuf;
 
 #[derive(Subcommand)]
 enum ConfigCmd {
-    /// Print where the settings file is
     Path,
-    /// Report anything wrong in the settings file (exit 1 if something is)
     Check,
-    /// Put every setting back to its default (the old file is kept as sessions.conf.bak)
     Reset {
-        /// Don't ask first
         #[arg(long)]
         yes: bool,
     },
-    /// Open the settings file in $VISUAL / $EDITOR, then check it
     Edit,
 }
 
@@ -29,50 +24,34 @@ struct Cli {
 
 #[derive(Subcommand)]
 enum Cmd {
-    /// Create a session and start Claude, Codex or a shell in it
     New {
         name: String,
-        /// What runs in the session
         #[arg(long, value_enum, default_value = "claude")]
         kind: sessions::store::Kind,
-        /// Folder to run in (default: current folder)
         #[arg(long)]
         dir: Option<PathBuf>,
-        /// First task for the agent (not for shells)
         #[arg(long)]
         prompt: Option<String>,
-        /// Attach right after creating
         #[arg(long)]
         attach: bool,
     },
-    /// List sessions with their status
     Ls,
-    /// Attach to a session (starting it if needed); Ctrl+Q detaches
     Attach { name: String },
-    /// Start every saved session that is not running (used at boot)
     Restore {
-        /// Wait up to 2 minutes for the network first
         #[arg(long)]
         wait_network: bool,
     },
-    /// Pause sessions, have them write hand-off notes, close them (all if no names)
     Sleep { names: Vec<String> },
-    /// Start sleeping sessions from their hand-off notes (all if no names)
     Wake { names: Vec<String> },
-    /// One-time setup: config files and restore at boot
     Install,
-    /// Remove restore at boot and generated files
     Uninstall {
-        /// Also delete saved sessions and hand-off notes
         #[arg(long)]
         purge: bool,
     },
-    /// Settings file: show its path, check it, reset it or open it in your editor
     Config {
         #[command(subcommand)]
         action: ConfigCmd,
     },
-    /// Internal: called by Claude Code and Codex hooks
     #[command(hide = true)]
     Hook {
         event: String,
@@ -109,7 +88,6 @@ fn main() {
     }
 }
 
-/// Give running sessions the current tmux settings (detach key, scrollback…), if tmux is there.
 fn apply_tmux_quietly() {
     if tmux::is_installed()
         && let Ok(ctx) = Ctx::from_env()
@@ -119,7 +97,6 @@ fn apply_tmux_quietly() {
     }
 }
 
-/// `sessions config …`: works without tmux.
 fn config_cmd(action: &ConfigCmd) -> Result<i32> {
     use sessions::config;
     let paths = sessions::paths::Paths::from_env()?;

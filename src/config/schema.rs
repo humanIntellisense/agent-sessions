@@ -1,7 +1,4 @@
-//! The settings table: every setting, its type, default, help text and when it applies.
-//! The default file, validation and the settings screen are all generated from this list.
 
-/// When a changed setting takes effect.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Applies {
     Now,
@@ -27,12 +24,9 @@ pub enum SettingKind {
     Int { min: i64, max: i64 },
     Text,
     TextList,
-    /// "#rrggbb"
     Color,
-    /// a key name such as "n", "ctrl+s", "enter"
     Key,
     Choice(&'static [&'static str]),
-    /// empty = automatic
     Path,
     MultilineText,
 }
@@ -47,7 +41,6 @@ pub enum DefaultValue {
 
 #[derive(Debug, Clone, Copy)]
 pub struct Setting {
-    /// "section.name"
     pub key: &'static str,
     pub kind: SettingKind,
     pub default: DefaultValue,
@@ -99,36 +92,30 @@ const fn key(key: &'static str, default: &'static str, help: &'static str) -> Se
 }
 
 pub static SETTINGS: &[Setting] = &[
-    // general
     s("general.default_kind", K::Choice(&["last", "claude", "codex", "shell"]), D::Text("last"),
       "Kind preselected when you create a session: the one used last, or always claude, codex or shell.", Now),
     s("general.recent_folders", K::Int { min: 1, max: 100 }, D::Int(20),
       "How many recently used folders the new-session flow remembers.", Now),
     s("general.start_timeout_ms", K::Int { min: 100, max: 120_000 }, D::Int(5000),
       "How long a start waits to confirm the session came up, in milliseconds.", Now),
-    // claude
     s("claude.program", K::Path, D::Text(""),
       "Path of the claude program. Empty: found on PATH and in program_search.dirs.", NewSessions),
     s("claude.remote_control", K::Bool, D::Bool(true),
       "Start Claude with Remote Control, so sessions also show up in the Claude apps.", NewSessions),
     s("claude.extra_args", K::TextList, D::List(&[]),
       "Extra command-line arguments for claude, e.g. [\"--model\", \"opus\"].", NewSessions),
-    // codex
     s("codex.program", K::Path, D::Text(""),
       "Path of the codex program. Empty: found on PATH and in program_search.dirs.", NewSessions),
     s("codex.extra_args", K::TextList, D::List(&[]),
       "Extra command-line arguments for codex, e.g. [\"--model\", \"gpt-5\"].", NewSessions),
     s("codex.writable_handoffs", K::Bool, D::Bool(true),
       "Let Codex's sandbox write the hand-off notes folder (needed for sleep).", NewSessions),
-    // shell
     s("shell.program", K::Path, D::Text(""),
       "Shell for shell sessions and for starting agents. Empty: your login shell.", NewSessions),
     s("shell.idle_names", K::TextList, D::List(SHELL_NAMES),
       "Program names that mean a shell session is idle at its prompt.", Now),
-    // program_search
     s("program_search.dirs", K::TextList, D::List(SEARCH_DIRS),
       "Folders searched for claude and codex when they are not on PATH (~ is your home).", Now),
-    // sleep
     s("sleep.handoff_timeout_secs", K::Int { min: 10, max: 3600 }, D::Int(300),
       "How long a session may take to write its hand-off notes before it is closed anyway.", Now),
     s("sleep.idle_wait_secs", K::Int { min: 1, max: 600 }, D::Int(60),
@@ -145,10 +132,8 @@ pub static SETTINGS: &[Setting] = &[
       "First message on wake for a session that was working. {path} is the notes file.", Now),
     s("sleep.wake_prompt_wait", K::MultilineText, D::Text(WAKE_WAIT),
       "First message on wake for a session that was idle. {path} is the notes file.", Now),
-    // restore
     s("restore.network_wait_secs", K::Int { min: 0, max: 3600 }, D::Int(120),
       "At boot, how long to wait for the network before restoring sessions.", Now),
-    // ui
     s("ui.wide_columns", K::Int { min: 20, max: 1000 }, D::Int(100),
       "From this many columns the list shows the preview beside the tabs instead of below.", Now),
     s("ui.phone_tabs", K::Int { min: 1, max: 50 }, D::Int(5),
@@ -159,7 +144,6 @@ pub static SETTINGS: &[Setting] = &[
       "Animate the working indicator.", Now),
     s("ui.colors", K::Choice(&["auto", "truecolor", "256"]), D::Text("auto"),
       "Colour mode: auto (24-bit when the terminal says so), truecolor or 256.", Restart),
-    // theme
     color("theme.background", "#1e1e2e", "Background."),
     color("theme.selected", "#2a2b3c", "Background of the selected tab."),
     color("theme.text", "#cdd6f4", "Normal text."),
@@ -171,7 +155,6 @@ pub static SETTINGS: &[Setting] = &[
     color("theme.muted", "#6c7086", "Ages, hints and stopped sessions."),
     color("theme.error", "#f38ba8", "Errors."),
     color("theme.claude", "#d97757", "The context-size mark on Claude tabs."),
-    // tmux
     s("tmux.detach_key", K::Key, D::Text("ctrl+q"),
       "Key that leaves a session and returns to the list (ctrl+<letter>).", TmuxReload),
     s("tmux.history_lines", K::Int { min: 100, max: 1_000_000 }, D::Int(50_000),
@@ -180,7 +163,6 @@ pub static SETTINGS: &[Setting] = &[
       "Mouse support inside sessions.", TmuxReload),
     s("tmux.status_bar", K::Bool, D::Bool(true),
       "Show the bar with the session name inside sessions.", TmuxReload),
-    // keys
     key("keys.new", "n", "New session."),
     key("keys.rename", "r", "Rename the selected session."),
     key("keys.delete", "d", "Delete the selected session."),

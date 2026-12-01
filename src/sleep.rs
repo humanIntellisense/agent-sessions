@@ -1,5 +1,3 @@
-//! Sleep: pause running sessions, have each write hand-off notes, close them.
-//! Wake: start them fresh from those notes (see ops::start_many, StartMode::Auto).
 use crate::ops::{running, start_many, Ctx, StartMode};
 use crate::status::{read_status, write_status, State, Status};
 use crate::store::{Kind, SessionRecord, SleepInfo, Store};
@@ -13,21 +11,17 @@ fn fill(template: &str, path: &Path) -> String {
     template.replace("{path}", &path.display().to_string())
 }
 
-/// First prompt for a session woken from its hand-off notes (`sleep.wake_prompt_*`).
 pub fn wake_prompt(cfg: &crate::config::Sleep, path: &Path, was_working: bool) -> String {
     fill(if was_working { &cfg.wake_prompt_continue } else { &cfg.wake_prompt_wait }, path)
 }
 
-/// The request to write hand-off notes (`sleep.handoff_prompt`).
 pub fn handoff_prompt(cfg: &crate::config::Sleep, path: &Path) -> String {
     fill(&cfg.handoff_prompt, path)
 }
 
 #[derive(Debug, Clone)]
 pub struct SleepTimings {
-    /// Upper bound for a paused session to settle at its prompt.
     pub idle_wait: Duration,
-    /// Pane text unchanged for this long counts as idle.
     pub stable_for: Duration,
     pub handoff_timeout: Duration,
     pub exit_grace: Duration,
@@ -81,7 +75,6 @@ fn wait_for(timeout: Duration, poll: Duration, mut f: impl FnMut() -> bool) -> b
     }
 }
 
-/// Wait until the pane text stops changing for `stable_for` (bounded by `idle_wait`).
 fn wait_pane_stable(ctx: &Ctx, name: &str, t: &SleepTimings) {
     let start = Instant::now();
     let mut last = ctx.tmux.capture_pane(name).unwrap_or_default();
@@ -103,7 +96,6 @@ fn sleep_one(ctx: &Ctx, rec: &SessionRecord, t: &SleepTimings) -> SleepOutcome {
     let prev = read_status(&ctx.paths, &rec.id).map(|s| s.state);
     let was_working = matches!(prev, Some(State::Working | State::Waiting));
 
-    // 1. Pause.
     if was_working {
         let _ = ctx.tmux.send_keys(name, &["Escape"]);
         if prev == Some(State::Waiting) {
@@ -115,7 +107,6 @@ fn sleep_one(ctx: &Ctx, rec: &SessionRecord, t: &SleepTimings) -> SleepOutcome {
         wait_pane_stable(ctx, name, t);
     }
 
-    // 2. Hand-off.
     let dir = ctx.paths.handoff_dir(&rec.id);
     let path = dir.join(format!("{}.md", chrono::Local::now().format("%Y-%m-%d-%H%M%S")));
     let mut reason = std::fs::create_dir_all(&dir).err().map(|e| format!("cannot create {}: {e}", dir.display()));
@@ -130,7 +121,6 @@ fn sleep_one(ctx: &Ctx, rec: &SessionRecord, t: &SleepTimings) -> SleepOutcome {
         }
     }
 
-    // 3. Wait for the turn to finish with a non-empty file.
     let handoff_ok = reason.is_none()
         && wait_for(t.handoff_timeout, t.poll, || {
             let done = read_status(&ctx.paths, &rec.id).is_some_and(|s| s.state == State::Done && s.updated_at > sent_at);
@@ -140,14 +130,12 @@ fn sleep_one(ctx: &Ctx, rec: &SessionRecord, t: &SleepTimings) -> SleepOutcome {
         reason = Some("no hand-off notes written in time".to_string());
     }
 
-    // 4. Close.
     let _ = ctx.tmux.send_literal(name, "/exit");
     let _ = ctx.tmux.send_keys(name, &["Enter"]);
     if !wait_for(t.exit_grace, t.poll, || !running(ctx).contains(name)) {
         let _ = ctx.tmux.kill_session(name);
     }
 
-    // 5. Record.
     let info = SleepInfo { slept_at: Utc::now(), handoff_path: path, was_working, handoff_ok };
     let _ = Store::update(&ctx.paths, |s| {
         if let Some(r) = s.by_id_mut(&rec.id) {
@@ -161,7 +149,6 @@ fn sleep_one(ctx: &Ctx, rec: &SessionRecord, t: &SleepTimings) -> SleepOutcome {
     SleepOutcome { name: name.to_string(), handoff_ok, reason }
 }
 
-/// Sleep the named running sessions (all running sessions if `names` is None), in parallel.
 pub fn sleep_sessions(ctx: &Ctx, names: Option<&[String]>, t: &SleepTimings) -> Result<Vec<SleepOutcome>> {
     let store = Store::load(&ctx.paths)?;
     let alive = running(ctx);
@@ -169,7 +156,6 @@ pub fn sleep_sessions(ctx: &Ctx, names: Option<&[String]>, t: &SleepTimings) -> 
         .sessions
         .iter()
         .filter(|r| alive.contains(&r.name))
-        // shells have nothing to hand off and stay running
         .filter(|r| r.kind != Kind::Shell)
         .filter(|r| names.is_none_or(|n| n.contains(&r.name)))
         .collect();
@@ -180,7 +166,6 @@ pub fn sleep_sessions(ctx: &Ctx, names: Option<&[String]>, t: &SleepTimings) -> 
     Ok(outcomes)
 }
 
-/// Start asleep sessions (all if `names` is None) from their hand-offs.
 pub fn wake(ctx: &Ctx, names: Option<&[String]>) -> Vec<(String, Result<()>)> {
     let Ok(store) = Store::load(&ctx.paths) else { return Vec::new() };
     let alive = running(ctx);
@@ -194,7 +179,6 @@ pub fn wake(ctx: &Ctx, names: Option<&[String]>) -> Vec<(String, Result<()>)> {
     start_many(ctx, &targets, StartMode::Auto)
 }
 
-/// Keep the newest `keep` hand-off files (names sort by timestamp); other files are left alone.
 pub fn prune_handoffs(dir: &Path, keep: usize) {
     let Ok(entries) = std::fs::read_dir(dir) else { return };
     let mut files: Vec<_> = entries
@@ -208,7 +192,6 @@ pub fn prune_handoffs(dir: &Path, keep: usize) {
     }
 }
 
-/// "5 minutes", "1 minute", "90 seconds".
 pub fn duration_text(secs: u64) -> String {
     match secs {
         60 => "1 minute".to_string(),

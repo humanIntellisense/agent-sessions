@@ -91,7 +91,6 @@ fn hooks_settings_allow_writing_handoffs() {
     let v = hooks_settings_json(Path::new("/bin/sessions"), Path::new("/h/.local/state/sessions/handoffs"));
     assert_eq!(v["permissions"]["additionalDirectories"][0], "/h/.local/state/sessions/handoffs");
     let allow: Vec<&str> = v["permissions"]["allow"].as_array().unwrap().iter().map(|x| x.as_str().unwrap()).collect();
-    // `//` marks an absolute path in Claude Code permission rules
     assert!(allow.contains(&"Edit(//h/.local/state/sessions/handoffs/**)"), "{allow:?}");
     assert!(allow.contains(&"Write(//h/.local/state/sessions/handoffs/**)"), "{allow:?}");
     assert!(allow.contains(&"Read(//h/.local/state/sessions/handoffs/**)"), "{allow:?}");
@@ -116,7 +115,6 @@ fn find_claude_on_path_caches_it_for_boot() {
     let path_var = format!("/nonexistent:{}", bin.display());
     assert_eq!(find_program("claude", Some(path_var.as_ref()), &home, &cache, &dirs()), Some(bin.join("claude")));
     assert_eq!(std::fs::read_to_string(&cache).unwrap().trim(), bin.join("claude").display().to_string());
-    // at boot PATH is minimal: the cached path is used
     assert_eq!(find_program("claude", Some("/usr/bin:/bin".as_ref()), &home, &cache, &dirs()), Some(bin.join("claude")));
 }
 
@@ -187,7 +185,6 @@ fn tmux_conf_from_settings() {
 
 #[test]
 fn ctrl_b_detach_key_is_rejected() {
-    // tmux takes its prefix key (Ctrl+B) before any `bind -n`, so it could never detach
     let d = tempfile::tempdir().unwrap();
     let p = d.path().join("sessions.conf");
     std::fs::write(&p, "[tmux]\ndetach_key = \"ctrl+b\"\n").unwrap();

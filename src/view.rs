@@ -4,7 +4,6 @@ use chrono::{DateTime, Duration, Utc};
 use std::collections::{HashMap, HashSet};
 use std::path::Path;
 
-/// One line of the session list, ready to render.
 #[derive(Debug, Clone, PartialEq)]
 pub struct Row {
     pub name: String,
@@ -15,19 +14,15 @@ pub struct Row {
     pub age: String,
     pub tags: Vec<String>,
     pub restore_error: Option<String>,
-    /// Current context size in tokens, if known.
     pub tokens: Option<u64>,
 }
 
 impl Row {
-    /// State word for the list: an idle shell reads "idle", not "done".
     pub fn label(&self) -> &'static str {
         if self.kind == Kind::Shell && self.state == State::Done { "idle" } else { self.state.label() }
     }
 }
 
-/// A shell session's state from its pane's foreground command: at the prompt → idle (Done),
-/// anything else → Working with the command as the message.
 pub fn shell_state(idle_names: &[String], login_shell: &str, current_cmd: &str) -> (State, Option<String>) {
     let cmd = current_cmd.trim_start_matches('-');
     let login = Path::new(login_shell).file_name().and_then(|n| n.to_str()).unwrap_or(login_shell);
@@ -43,9 +38,7 @@ pub fn effective_state(rec: &SessionRecord, status: Option<&Status>, running: bo
         return if rec.sleep.is_some() { State::Asleep } else { State::Stopped };
     }
     match status.map(|s| s.state) {
-        // Codex fires its first hook only with the first prompt: until then it waits at its prompt
         None if rec.kind == Kind::Codex => State::Done,
-        // a running session whose status file still says stopped/asleep has just been started
         None | Some(State::Stopped) | Some(State::Asleep) => State::Working,
         Some(s) => s,
     }
@@ -53,7 +46,6 @@ pub fn effective_state(rec: &SessionRecord, status: Option<&Status>, running: bo
 
 fn rank(kind: Kind, s: State) -> u8 {
     match s {
-        // shells never need you: an idle one sorts with the busy sessions
         State::Waiting | State::Done if kind == Kind::Shell => 2,
         State::Waiting => 0,
         State::Done => 1,
@@ -78,7 +70,6 @@ pub fn build_rows(
         .iter()
         .map(|rec| {
             let is_shell = rec.kind == Kind::Shell;
-            // shells have no hooks: any status file is ignored
             let status = statuses.get(&rec.id).filter(|_| !is_shell);
             let is_running = running.contains(&rec.name);
             let (state, shell_msg) = match pane_cmds.get(&rec.name) {
@@ -150,7 +141,6 @@ pub fn glyph(state: State) -> &'static str {
     }
 }
 
-/// Screens an agent shows before its hooks run (so no status file exists yet) that need the user.
 pub fn pane_blocker(pane: &str, kind: Kind) -> Option<String> {
     match kind {
         Kind::Claude => (pane.contains("trust this folder") || pane.contains("one you trust"))
@@ -170,9 +160,6 @@ type TokenCache = HashMap<std::path::PathBuf, (u64, std::time::SystemTime, Optio
 static TOKEN_CACHE: std::sync::Mutex<Option<TokenCache>> = std::sync::Mutex::new(None);
 const TOKEN_CACHE_MAX: usize = 256;
 
-/// Current context size: the usage of the last main-thread assistant message in Claude's
-/// transcript (input + cache creation + cache read + output). Reads at most the last 256 KB,
-/// and only when the file's size or modification time changed since the last call.
 pub fn context_tokens(transcript: &Path) -> Option<u64> {
     let meta = std::fs::metadata(transcript).ok()?;
     let key = (meta.len(), meta.modified().ok()?);
@@ -208,7 +195,7 @@ fn read_context_tokens(transcript: &Path) -> Option<u64> {
         }
         let m = v.get("message")?;
         if m.get("model").and_then(|x| x.as_str()) == Some("<synthetic>") {
-            return None; // Claude Code's own placeholder after an error or interrupt: no real usage
+            return None;
         }
         let u = m.get("usage")?;
         let n = |k: &str| u.get(k).and_then(|x| x.as_u64()).unwrap_or(0);
