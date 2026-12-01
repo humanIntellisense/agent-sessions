@@ -341,9 +341,12 @@ pub fn draw(f: &mut Frame, app: &App, preview: Option<&str>) {
         km.label(A::Delete),
         km.label(A::Help)
     );
-    let sleep = format!("  {} sleep", km.label(A::Sleep));
-    if w >= keys.chars().count() + sleep.chars().count() {
-        keys.push_str(&sleep);
+    let z = km.label(A::Sleep);
+    for extra in [format!("  {z} sleep"), format!("  {z}{z} sleep all")] {
+        if w < keys.chars().count() + extra.chars().count() {
+            break;
+        }
+        keys.push_str(&extra);
     }
     f.render_widget(Paragraph::new(truncate(&keys, w)).style(Style::default().fg(t.muted)), footer);
 }

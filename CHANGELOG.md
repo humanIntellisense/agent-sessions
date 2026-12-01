@@ -4,6 +4,11 @@ All notable changes are listed here. The format follows [Keep a Changelog](https
 
 ## [Unreleased]
 
+## [0.4.7] - 2026-12-01
+
+### Changed
+- The key hints at the bottom of the list show `zz sleep all` after `z sleep` when the screen is wide enough.
+
 ## [0.4.6] - 2026-12-01
 
 ### Changed

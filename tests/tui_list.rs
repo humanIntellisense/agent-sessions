@@ -689,3 +689,14 @@ fn only_real_actions_reload_sessions() {
     assert!(Action::Attach("a".into()).reloads());
     assert!(Action::Delete("a".into()).reloads());
 }
+
+#[test]
+fn footer_shows_zz_when_it_fits() {
+    let a = app();
+    let wide = render(&a, 100, 20, None);
+    let footer = wide.last().unwrap();
+    assert!(footer.contains("z sleep") && footer.contains("zz sleep all"), "{footer}");
+    let narrow = render(&a, 45, 20, None);
+    let footer = narrow.last().unwrap();
+    assert!(!footer.contains("zz") && !footer.contains('…'), "{footer}");
+}
