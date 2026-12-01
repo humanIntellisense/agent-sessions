@@ -151,7 +151,9 @@ fn run_bin(t: &TestEnv, args: &[&str], id: Option<&str>, stdin: &str) -> (i32, D
     }
     let start = Instant::now();
     let mut child = c.stdin(Stdio::piped()).stdout(Stdio::null()).stderr(Stdio::null()).spawn().unwrap();
-    child.stdin.take().unwrap().write_all(stdin.as_bytes()).unwrap();
+    if let Err(e) = child.stdin.take().unwrap().write_all(stdin.as_bytes()) {
+        assert_eq!(e.kind(), std::io::ErrorKind::BrokenPipe, "{e}");
+    }
     let code = child.wait().unwrap().code().unwrap_or(-1);
     (code, start.elapsed())
 }
@@ -175,6 +177,8 @@ fn garbage_and_unknown_ids_are_noops() {
     assert_eq!(code, 0);
     assert_eq!(std::fs::read(t.paths.sessions_file()).unwrap(), before);
     let (code, _) = run_bin(&t, &["hook", "Bogus"], Some("sid"), "{}");
+    assert_eq!(code, 0);
+    let (code, _) = run_bin(&t, &["hook", "Bogus"], Some("sid"), &"x".repeat(1 << 20));
     assert_eq!(code, 0);
     let (code, _) = run_bin(&t, &["hook", "Stop"], Some("sid"), "");
     assert_eq!(code, 0);
