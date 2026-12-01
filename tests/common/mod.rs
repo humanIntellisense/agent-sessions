@@ -103,3 +103,35 @@ impl TestEnv {
             .collect()
     }
 }
+
+pub fn sha256(file: &std::path::Path) -> String {
+    let out = std::process::Command::new("sha256sum").arg(file).output();
+    let out = match out {
+        Ok(o) if o.status.success() => o,
+        _ => std::process::Command::new("shasum").args(["-a", "256"]).arg(file).output().unwrap(),
+    };
+    String::from_utf8(out.stdout).unwrap().split_whitespace().next().unwrap().to_string()
+}
+
+pub fn fake_release(dir: &std::path::Path, version: &str, body: &str) -> sessions::update::Source {
+    let latest = dir.join("latest/tag").join(format!("v{version}"));
+    std::fs::create_dir_all(latest.parent().unwrap()).unwrap();
+    std::fs::write(&latest, "").unwrap();
+    let stage = dir.join("stage");
+    std::fs::create_dir_all(&stage).unwrap();
+    let bin = stage.join("sessions");
+    std::fs::write(&bin, body).unwrap();
+    std::fs::set_permissions(&bin, <std::fs::Permissions as std::os::unix::fs::PermissionsExt>::from_mode(0o755)).unwrap();
+    let dl = dir.join("dl").join(format!("v{version}"));
+    std::fs::create_dir_all(&dl).unwrap();
+    let tarball = dl.join(format!("sessions-{}.tar.gz", sessions::update::target_triple().unwrap()));
+    let ok = std::process::Command::new("tar").arg("-C").arg(&stage).arg("-czf").arg(&tarball).arg("sessions").status().unwrap();
+    assert!(ok.success());
+    let sum = sha256(&tarball);
+    std::fs::write(tarball.with_extension("gz.sha256"), format!("{sum}  {}\n", tarball.file_name().unwrap().to_string_lossy())).unwrap();
+    sessions::update::Source {
+        latest_url: format!("file://{}", latest.display()),
+        download_base: format!("file://{}", dir.join("dl").display()),
+    }
+}
+

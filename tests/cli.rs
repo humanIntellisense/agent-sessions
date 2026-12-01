@@ -243,3 +243,45 @@ fn config_edit_runs_editor() {
     assert!(o.status.success(), "{}", String::from_utf8_lossy(&o.stderr));
     assert!(std::fs::read_to_string(t.paths.config_file()).unwrap().contains("phone_tabs = 4"));
 }
+
+fn run_update(t: &TestEnv, src: &sessions::update::Source, args: &[&str]) -> Output {
+    Command::new(env!("CARGO_BIN_EXE_sessions"))
+        .arg("update")
+        .args(args)
+        .envs(t.env.iter().cloned())
+        .env("SESSIONS_UPDATE_LATEST", &src.latest_url)
+        .env("SESSIONS_UPDATE_DOWNLOAD", &src.download_base)
+        .stdin(std::process::Stdio::null())
+        .output()
+        .unwrap()
+}
+
+#[test]
+fn update_when_current_is_latest() {
+    let t = TestEnv::new();
+    let src = common::fake_release(&t.root.path().join("rel"), env!("CARGO_PKG_VERSION"), "same");
+    let o = run_update(&t, &src, &[]);
+    assert!(o.status.success(), "{}", String::from_utf8_lossy(&o.stderr));
+    assert!(stdout(&o).contains("is the latest version"), "{}", stdout(&o));
+}
+
+#[test]
+fn update_without_terminal_only_reports() {
+    let t = TestEnv::new();
+    let src = common::fake_release(&t.root.path().join("rel"), "9.9.9", "new");
+    let before = std::fs::read(env!("CARGO_BIN_EXE_sessions")).unwrap();
+    let o = run_update(&t, &src, &[]);
+    assert!(o.status.success(), "{}", String::from_utf8_lossy(&o.stderr));
+    let out = stdout(&o);
+    assert!(out.contains("→ 9.9.9") && out.contains("sessions update --yes"), "{out}");
+    assert_eq!(std::fs::read(env!("CARGO_BIN_EXE_sessions")).unwrap(), before);
+}
+
+#[test]
+fn update_unreachable_fails_cleanly() {
+    let t = TestEnv::new();
+    let src = sessions::update::Source { latest_url: "file:///nonexistent/x/v1.0.0".into(), download_base: "file:///nonexistent".into() };
+    let o = run_update(&t, &src, &[]);
+    assert!(!o.status.success());
+    assert!(String::from_utf8_lossy(&o.stderr).starts_with("error:"), "{}", String::from_utf8_lossy(&o.stderr));
+}

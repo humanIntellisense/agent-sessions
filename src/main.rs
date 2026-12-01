@@ -44,6 +44,10 @@ enum Cmd {
     Sleep { names: Vec<String> },
     Wake { names: Vec<String> },
     Install,
+    Update {
+        #[arg(long)]
+        yes: bool,
+    },
     Uninstall {
         #[arg(long)]
         purge: bool,
@@ -64,6 +68,15 @@ fn main() {
     let cli = Cli::parse();
     if let Some(Cmd::Hook { event, agent }) = &cli.command {
         std::process::exit(sessions::hook::run_from_env(event, agent));
+    }
+    if let Some(Cmd::Update { yes }) = &cli.command {
+        match update_cmd(*yes) {
+            Ok(code) => std::process::exit(code),
+            Err(e) => {
+                eprintln!("error: {e:#}");
+                std::process::exit(1);
+            }
+        }
     }
     if let Some(Cmd::Config { action }) = &cli.command {
         match config_cmd(action) {
@@ -95,6 +108,53 @@ fn apply_tmux_quietly() {
     {
         eprintln!("tmux settings: {e:#}");
     }
+}
+
+fn update_cmd(yes: bool) -> Result<i32> {
+    use sessions::update::{self, Check};
+    use std::io::{BufRead, IsTerminal, Write};
+    let source = update::Source::from_env();
+    let latest = match update::check(&source, env!("CARGO_PKG_VERSION"))? {
+        Check::UpToDate { current } => {
+            println!("sessions {current} is the latest version");
+            return Ok(0);
+        }
+        Check::Available { current, latest } => {
+            println!("sessions {current} → {latest}  {}", update::release_page(&latest));
+            latest
+        }
+    };
+    if !yes {
+        if !std::io::stdin().is_terminal() {
+            println!("Run 'sessions update --yes' to install it.");
+            return Ok(0);
+        }
+        update_target()?;
+        print!("Install? [y/N] ");
+        std::io::stdout().flush()?;
+        let mut answer = String::new();
+        std::io::stdin().lock().read_line(&mut answer)?;
+        if !matches!(answer.trim().to_lowercase().as_str(), "y" | "yes") {
+            println!("Not installed.");
+            return Ok(0);
+        }
+    }
+    let exe = update_target()?;
+    let target = update::target_triple().ok_or_else(|| {
+        anyhow::anyhow!(
+            "no prebuilt binary for {} {}; build from source: cargo install --git https://github.com/humanIntellisense/agent-sessions --force",
+            std::env::consts::OS,
+            std::env::consts::ARCH
+        )
+    })?;
+    update::install(&source, &latest, target, &exe)?;
+    println!("Installed {latest} at {}. Running sessions keep going; reopen the sessions list to use the new version.", exe.display());
+    Ok(0)
+}
+
+fn update_target() -> Result<PathBuf> {
+    let home = std::env::var_os("HOME").map(PathBuf::from).unwrap_or_default();
+    sessions::update::install_location(&std::env::current_exe()?, &home)
 }
 
 fn config_cmd(action: &ConfigCmd) -> Result<i32> {
@@ -248,6 +308,6 @@ fn run(cmd: Option<Cmd>) -> Result<i32> {
             install::uninstall(&ctx.paths, purge)?;
             Ok(0)
         }
-        Some(Cmd::Hook { .. } | Cmd::Config { .. }) => unreachable!("handled in main"),
+        Some(Cmd::Hook { .. } | Cmd::Config { .. } | Cmd::Update { .. }) => unreachable!("handled in main"),
     }
 }

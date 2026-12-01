@@ -1,38 +1,8 @@
+mod common;
+use common::fake_release;
 use sessions::update::{check, install, install_location, parse_version, target_triple, Check, Source};
 use std::os::unix::fs::PermissionsExt;
 use std::path::Path;
-use std::process::Command;
-
-fn sha256(file: &Path) -> String {
-    let out = Command::new("sha256sum").arg(file).output();
-    let out = match out {
-        Ok(o) if o.status.success() => o,
-        _ => Command::new("shasum").args(["-a", "256"]).arg(file).output().unwrap(),
-    };
-    String::from_utf8(out.stdout).unwrap().split_whitespace().next().unwrap().to_string()
-}
-
-fn fake_release(dir: &Path, version: &str, body: &str) -> Source {
-    let latest = dir.join("latest/tag").join(format!("v{version}"));
-    std::fs::create_dir_all(latest.parent().unwrap()).unwrap();
-    std::fs::write(&latest, "").unwrap();
-    let stage = dir.join("stage");
-    std::fs::create_dir_all(&stage).unwrap();
-    let bin = stage.join("sessions");
-    std::fs::write(&bin, body).unwrap();
-    std::fs::set_permissions(&bin, std::fs::Permissions::from_mode(0o755)).unwrap();
-    let dl = dir.join("dl").join(format!("v{version}"));
-    std::fs::create_dir_all(&dl).unwrap();
-    let tarball = dl.join(format!("sessions-{}.tar.gz", target_triple().unwrap()));
-    let ok = Command::new("tar").arg("-C").arg(&stage).arg("-czf").arg(&tarball).arg("sessions").status().unwrap();
-    assert!(ok.success());
-    let sum = sha256(&tarball);
-    std::fs::write(tarball.with_extension("gz.sha256"), format!("{sum}  {}\n", tarball.file_name().unwrap().to_string_lossy())).unwrap();
-    Source {
-        latest_url: format!("file://{}", latest.display()),
-        download_base: format!("file://{}", dir.join("dl").display()),
-    }
-}
 
 fn old_binary(dir: &Path) -> std::path::PathBuf {
     let bin = dir.join("bin");
