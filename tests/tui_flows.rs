@@ -398,3 +398,61 @@ fn app_create_carries_kind() {
     let a = app.on_key(code(KeyCode::Enter));
     assert!(matches!(&a, Action::Create { kind: Kind::Shell, .. }), "{a:?}");
 }
+
+fn picked_dir(f: &NewFlow) -> PathBuf {
+    match f {
+        NewFlow::Name { dir, .. } => dir.clone(),
+        other => panic!("{other:?}"),
+    }
+}
+
+#[test]
+fn back_from_name_lets_digits_and_arrows_pick_again() {
+    let d = tempfile::tempdir().unwrap();
+    let root = d.path().canonicalize().unwrap();
+    let (a, b, c) = (root.join("a"), root.join("b"), root.join("c"));
+    for p in [&a, &b, &c] {
+        std::fs::create_dir_all(p).unwrap();
+    }
+    let recent = [a.clone(), b.clone(), c.clone()];
+
+    let mut f = start(&recent, Path::new("/"));
+    f.on_key(key('2'), &[]);
+    f.on_key(code(KeyCode::Esc), &[]);
+    f.on_key(key('3'), &[]);
+    assert_eq!(picked_dir(&f), c, "a digit picks again after going back");
+
+    let mut f = start(&recent, Path::new("/"));
+    f.on_key(key('2'), &[]);
+    f.on_key(code(KeyCode::Esc), &[]);
+    f.on_key(code(KeyCode::Down), &[]);
+    f.on_key(code(KeyCode::Enter), &[]);
+    assert_eq!(picked_dir(&f), c, "arrows move on from the folder picked before");
+
+    let mut f = start(&recent, Path::new("/"));
+    f.on_key(key('2'), &[]);
+    f.on_key(code(KeyCode::Esc), &[]);
+    f.on_key(code(KeyCode::Enter), &[]);
+    assert_eq!(picked_dir(&f), b, "Enter keeps the folder picked before");
+}
+
+#[test]
+fn back_from_name_after_typed_path_keeps_it_and_arrows_return_to_list() {
+    let d = tempfile::tempdir().unwrap();
+    let root = d.path().canonicalize().unwrap();
+    let (a, typed) = (root.join("a"), root.join("typed"));
+    std::fs::create_dir_all(&a).unwrap();
+    std::fs::create_dir_all(&typed).unwrap();
+
+    let mut f = start(std::slice::from_ref(&a), Path::new("/"));
+    typ(&mut f, &typed.display().to_string(), &[]);
+    f.on_key(code(KeyCode::Enter), &[]);
+    f.on_key(code(KeyCode::Esc), &[]);
+    match &f {
+        NewFlow::Folder { input, .. } => assert_eq!(input.text, typed.display().to_string()),
+        other => panic!("{other:?}"),
+    }
+    f.on_key(code(KeyCode::Down), &[]);
+    f.on_key(code(KeyCode::Enter), &[]);
+    assert_eq!(picked_dir(&f), a, "an arrow leaves the typed path for the recent list");
+}

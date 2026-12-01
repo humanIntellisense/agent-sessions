@@ -4,6 +4,11 @@ All notable changes are listed here. The format follows [Keep a Changelog](https
 
 ## [Unreleased]
 
+## [0.4.3] - 2026-12-01
+
+### Fixed
+- Going back (Esc) from the name step to the folder step: digits and arrows pick a recent folder again, starting from the one picked before. A typed path is kept, and an arrow key returns to the recent list.
+
 ## [0.4.2] - 2026-12-01
 
 ### Added

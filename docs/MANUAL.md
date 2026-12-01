@@ -89,7 +89,7 @@ These are the default keys; each can be changed in the settings (`[keys]`). The 
 Press `n` in the list:
 
 1. **Type.** `c` Claude Code, `x` Codex, `s` shell (or `↑`/`↓`). The kind you used last is preselected, so for the usual kind it is just Enter. Codex is greyed out when the `codex` program can't be found.
-2. **Folder.** `↑`/`↓` or `1`–`9` pick one of your recent folders. Or type a path: `~` works, and Tab completes folder names, ignoring case; Tab right after a `/` lists every folder in it. The folder must exist.
+2. **Folder.** `↑`/`↓` or `1`–`9` pick one of your recent folders. Or type a path: `~` works, and Tab completes folder names, ignoring case; Tab right after a `/` lists every folder in it. With a path typed, `↑`/`↓` clear it and go back to the recent folders. The folder must exist.
 3. **Name.** Suggested from the folder name. Letters, digits, `_` and `-`; it must be unique. (No dots: tmux before 3.5 silently renames `a.b` to `a_b`.)
 4. **First task** (optional, not for shells). Sent to the agent as the first message. Leave it empty to start it idle.
 

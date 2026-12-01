@@ -152,6 +152,10 @@ impl NewFlow {
                     KeyCode::Down if !candidates.is_empty() => {
                         picked = Some(picked.map_or(0, |p| (p + 1).min(candidates.len() - 1)));
                     }
+                    KeyCode::Up | KeyCode::Down if !input.text.is_empty() && !recent.is_empty() => {
+                        input = LineInput::default();
+                        error = None;
+                    }
                     KeyCode::Up => highlighted = highlighted.saturating_sub(1),
                     KeyCode::Down => {
                         if highlighted + 1 < recent.len() {
@@ -207,11 +211,16 @@ impl NewFlow {
             }
             NewFlow::Name { origin, kind, dir, mut input, recent, .. } => match key.code {
                 KeyCode::Esc => {
+                    let same = |r: &PathBuf| r == &dir || r.canonicalize().is_ok_and(|r| r == dir);
+                    let (input, highlighted) = match recent.iter().position(same) {
+                        Some(i) => (LineInput::default(), i),
+                        None => (LineInput::new(&dir.display().to_string()), 0),
+                    };
                     let back = NewFlow::Folder {
                         origin,
                         kind,
-                        input: LineInput::new(&dir.display().to_string()),
-                        highlighted: 0,
+                        input,
+                        highlighted,
                         recent,
                         error: None,
                         candidates: vec![],
