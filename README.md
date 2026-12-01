@@ -1,6 +1,6 @@
 <div align="center">
 
-# agent-sessions
+# Sessions
 
 **Run a fleet of Claude Code, Codex and shell sessions on one machine. Check on them from your phone over SSH.**
 Keyboard only. Survives reboots. Puts sessions to sleep with hand-off notes and wakes them with a clean context.
