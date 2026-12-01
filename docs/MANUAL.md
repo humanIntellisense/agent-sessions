@@ -1,6 +1,6 @@
 # sessions manual
 
-`sessions` manages Claude Code sessions that run inside a dedicated tmux server. This manual covers everything the [README](../README.md) leaves out.
+`sessions` manages Claude Code, Codex and shell sessions that run inside a dedicated tmux server. This manual covers everything the [README](../README.md) leaves out.
 
 - [Concepts](#concepts)
 - [The list](#the-list)
@@ -19,13 +19,13 @@
 
 ## Concepts
 
-A **session** is a name, a folder and a Claude Code conversation. While it runs, it is a tmux session of the same name on the `sessions` tmux server, with `claude` running in the session's folder:
+A **session** is a name, a folder and a conversation (Claude Code or Codex), or a plain shell. While it runs, it is a tmux session of the same name on the `sessions` tmux server, with `claude` running in the session's folder:
 
 ```
-claude --session-id <id> -n <name> --remote-control <name> --settings ~/.config/sessions/claude-hooks.json [first task]
+claude --session-id <id> -n <name> --remote-control <name> --settings ~/.config/sessions/claude-hooks.json [extra args] [first task]
 ```
 
-Claude is started through your login shell (`$SHELL -lc …`), so your `PATH` and profile apply, the same as when you type `claude` yourself.
+`--remote-control` is left out when `claude.remote_control` is off; `[extra args]` come from `claude.extra_args`. Claude is started through your login shell (`$SHELL -lc …`, or `shell.program`), so your `PATH` and profile apply, the same as when you type `claude` yourself.
 
 A session has a **kind**, chosen when it is created:
 
@@ -77,7 +77,10 @@ When space runs out, the second line keeps the status first, then the folder's o
 | `zz` | sleep every running session at once (the second press is the confirmation) |
 | `/` | filter by name; Esc clears |
 | `?` | help |
+| `Ctrl+S` | settings |
 | `q` | close the list. Sessions keep running. While a sleep is in progress, `q` asks for a second `q`. |
+
+These are the default keys; each can be changed in the settings (`[keys]`). The help screen always shows the keys in use.
 
 ![Help](images/help.png)
 
@@ -86,7 +89,7 @@ When space runs out, the second line keeps the status first, then the folder's o
 Press `n` in the list:
 
 1. **Type.** `c` Claude Code, `x` Codex, `s` shell (or `↑`/`↓`). The kind you used last is preselected, so for the usual kind it is just Enter. Codex is greyed out when the `codex` program can't be found.
-2. **Folder.** `↑`/`↓` or `1`–`9` pick one of your recent folders. Or type a path: `~` works, and Tab completes folder names. The folder must exist.
+2. **Folder.** `↑`/`↓` or `1`–`9` pick one of your recent folders. Or type a path: `~` works, and Tab completes folder names, ignoring case; Tab right after a `/` lists every folder in it. The folder must exist.
 3. **Name.** Suggested from the folder name. Letters, digits, `_` and `-`; it must be unique. (No dots: tmux before 3.5 silently renames `a.b` to `a_b`.)
 4. **First task** (optional, not for shells). Sent to the agent as the first message. Leave it empty to start it idle.
 
@@ -108,9 +111,9 @@ sessions new <name> [--kind claude|codex|shell] [--dir <folder>] [--prompt "<fir
 
 `Enter` in the list, or `sessions attach <name>`, attaches your terminal to the session. You are now talking to Claude directly. The bottom bar shows the session name and `^Q back to sessions`.
 
-Press **Ctrl+Q** to detach and return to the list. Claude keeps running. Closing the terminal or losing the SSH connection has the same effect.
+Press **Ctrl+Q** (`tmux.detach_key`) to detach and return to the list. Claude keeps running. Closing the terminal or losing the SSH connection has the same effect.
 
-The `sessions` tmux server has the mouse off and a 50,000-line scrollback. Its prefix key is tmux's default (`Ctrl+B`), so `Ctrl+B [` enters copy mode to scroll.
+By default the `sessions` tmux server has the mouse off and a 50,000-line scrollback (`[tmux]` settings). Its prefix key is tmux's default (`Ctrl+B`), so `Ctrl+B [` enters copy mode to scroll.
 
 ## Statuses
 
@@ -157,9 +160,11 @@ Sleep is for when you want every session closed but resumable with a clean slate
 For each running session, in parallel, `sleep`:
 
 1. interrupts work in progress (Esc), and waits up to 60 s for the screen to settle;
-2. sends a hand-off request asking Claude to write notes covering the goal, what is done, what was in progress, next steps, open questions and decisions, and relevant files and commands;
-3. waits up to 5 minutes for Claude to finish with a non-empty notes file;
-4. sends `/exit`, closing the tmux session if Claude hasn't exited after 10 s.
+2. sends a hand-off request asking the agent to write notes covering the goal, what is done, what was in progress, next steps, open questions and decisions, and relevant files and commands;
+3. waits up to 5 minutes for it to finish with a non-empty notes file;
+4. sends `/exit`, closing the tmux session if the agent hasn't exited after 10 s.
+
+The times above are the defaults.
 
 These waits, the hand-off request and the wake messages are all settings (`[sleep]` in [Settings](#settings)).
 
@@ -182,7 +187,7 @@ If a session could not write notes in time, it is shown as `asleep · no hand-of
 | Linux without systemd | at boot | an `@reboot` line in your crontab, tagged `# sessions-restore` |
 | macOS | when you log in | LaunchAgent `~/Library/LaunchAgents/dev.sessions.restore.plist` |
 
-`--wait-network` waits up to 2 minutes for a network route, so Claude and Remote Control can connect.
+`--wait-network` waits up to 2 minutes (`restore.network_wait_secs`) for a network route, so Claude and Remote Control can connect.
 
 **Restore** starts every saved session that isn't running: asleep sessions wake from their notes, the rest resume their conversation (`claude --resume`). A session that was working when the machine went down is tagged `interrupted`, so you know to check on it. Claude does not continue on its own after a crash.
 
@@ -190,7 +195,7 @@ If a session could not write notes in time, it is shown as `asleep · no hand-of
 
 **macOS.** Claude Code keeps its sign-in in the login Keychain, which stays locked until you log in, so sessions are restored at login rather than at boot. Turn on automatic login if you want them back right after a reboot.
 
-**Finding `claude` at boot.** Boot-time services run with a minimal `PATH`. `install` records the full path of `claude` (in `~/.config/sessions/claude-path`), and `sessions` also looks in the usual install locations (`~/.local/bin`, `~/.claude/local`, `/opt/homebrew/bin`, `/usr/local/bin`, …).
+**Finding `claude` at boot.** Boot-time services run with a minimal `PATH`. `install` records the full path of `claude` (in `~/.config/sessions/claude-path`), and `sessions` also looks in the usual install locations (`program_search.dirs`: `~/.local/bin`, `~/.claude/local`, `/opt/homebrew/bin`, `/usr/local/bin`, …). Codex is found the same way and remembered in `codex-path`. To pin either, set `claude.program` / `codex.program`.
 
 Run `sessions install` again after moving the `sessions` binary.
 
@@ -207,7 +212,7 @@ A value that can't be used (a typo, a number out of range, a key used twice) is 
 
 Most settings apply at once. Program paths and agent options apply to sessions started after the change; the tmux settings are loaded into the running sessions right away; `ui.refresh_ms` and `ui.colors` apply the next time the list opens. The environment variables below still win over the file.
 
-Keys: a single character (`"n"`, `"S"` for Shift+s, `"/"`), `"ctrl+<character>"`, or `"enter"`, `"esc"`, `"tab"`, `"up"`, `"down"`. `Enter`, `Esc`, `1`–`9`, `y` and `Ctrl+C` keep their fixed meanings and can't be taken, nor can `Ctrl+M`, `Ctrl+I` and `Ctrl+[` (terminals send them as Enter, Tab and Esc). `↑`/`↓` always move; `keys.up`/`keys.down` add a second key. Most terminals can't send `Ctrl+,` or `Ctrl+.`, so pick a letter. `tmux.detach_key` must be `ctrl+<character>`, and not `ctrl+b`: tmux keeps Ctrl+B as its own prefix key, so it would never detach.
+Keys: a single character (`"n"`, `"S"` for Shift+s, `"/"`), `"ctrl+<character>"`, or `"enter"`, `"esc"`, `"tab"`, `"up"`, `"down"`. `Enter`, `Esc`, `1`–`9`, `y` and `Ctrl+C` keep their fixed meanings and can't be taken, nor can `Ctrl+M`, `Ctrl+I` and `Ctrl+[` (terminals send them as Enter, Tab and Esc). `↑`/`↓` always move; `keys.up`/`keys.down` add a second key. Most terminals can't send `Ctrl+,` or `Ctrl+.`, so pick a letter. `tmux.detach_key` must be `ctrl+<letter>`, and not `ctrl+b` (tmux keeps Ctrl+B as its own prefix key, so it would never detach) or `ctrl+h`, `ctrl+i`, `ctrl+m` (terminals send them as Backspace, Tab and Enter).
 
 | Setting | Default | What it does |
 |---|---|---|
@@ -257,7 +262,7 @@ Keys: a single character (`"n"`, `"S"` for Shift+s, `"/"`), `"ctrl+<character>"`
 | `keys.delete` | `"d"` | Delete the selected session. |
 | `keys.start` | `"s"` | Start a stopped session / wake an asleep one. |
 | `keys.start_fresh` | `"S"` | Start the selected session with a new conversation. |
-| `keys.sleep` | `"z"` | Sleep the selected session. |
+| `keys.sleep` | `"z"` | Sleep the selected session (pressed twice: all sessions). |
 | `keys.sleep_all` | `"Z"` | Sleep all sessions. |
 | `keys.filter` | `"/"` | Filter by name. |
 | `keys.help` | `"?"` | Show the keys. |
@@ -298,7 +303,7 @@ Your own `~/.claude/settings.json`, `~/.codex`, your tmux server and your tmux c
 
 - **Termius, JuiceSSH:** tested. Any SSH app with a normal terminal should work. The list switches to stacked tabs below 100 columns.
 - **Colours look wrong** (a teal or garish screen): your app doesn't understand 24-bit colour. `sessions` uses the 256-colour palette unless `COLORTERM` says `truecolor`; make sure your SSH app or server doesn't set it falsely.
-- **Ctrl+Q:** on a phone keyboard, use the app's Ctrl key and then `q`.
+- **Ctrl+Q:** on a phone keyboard, use the app's Ctrl key and then `q`. If your app makes that awkward, pick another `tmux.detach_key`.
 - **Keeping sessions while you're away:** you don't need to keep the SSH connection open. Sessions run on the server.
 
 ## Troubleshooting
@@ -306,6 +311,10 @@ Your own `~/.claude/settings.json`, `~/.codex`, your tmux server and your tmux c
 **A session stays `○ stopped` after a reboot.** Run `sessions restore` and read its report. Common causes: the folder was moved or deleted (the tab shows "folder no longer exists"), or `claude` wasn't found (run `sessions install` again, which prints the path it found). On systemd, check `systemctl --user status sessions-restore` and `journalctl --user -u sessions-restore`.
 
 **Status never changes from finished.** Look at `~/.local/state/sessions/hook.log`. Hooks run `sessions hook …` with the absolute path of the binary; if you moved the binary, run `sessions install` again.
+
+**A setting is ignored, or the list opens with a warning.** Run `sessions config check`: it names each setting it couldn't use and why. That setting keeps its default until fixed. If the whole file can't be read, every setting uses its default; `sessions config reset` writes a fresh file (the old one is kept as `.bak`).
+
+**Ctrl+Q (or your detach key) does nothing inside a session.** Open the list once (`sessions`): the running tmux server picks up the current settings when it opens. `sessions config check` tells you if the key itself was refused.
 
 **`tmux is required`.** Install tmux 3.0 or later (see the README table).
 

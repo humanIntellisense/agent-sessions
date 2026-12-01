@@ -4,6 +4,67 @@ All notable changes are listed here. The format follows [Keep a Changelog](https
 
 ## [Unreleased]
 
+## [0.4.2] - 2026-12-01
+
+### Added
+- `zz` in the list sleeps every running session at once (the second press is the confirmation). `z` alone still asks about the selected session; `Z` still asks about all.
+- Settings screenshot; the README and manual cover Codex, shell sessions and settings throughout.
+
+## [0.4.1] - 2026-11-30
+
+### Fixed
+- Saving a setting into a `ui = { … }` style section no longer writes a comment inside the braces; a save that would break the file is refused.
+- tmux settings that fail to apply are tried again on the next reload.
+- `sessions sleep` shows the configured hand-off time limit.
+- `Ctrl+M`, `Ctrl+I` and `Ctrl+[` are refused as list keys (terminals send them as Enter, Tab and Esc); the arrow keys can only be bound in their own direction.
+
+## [0.4.0] - 2026-11-30
+
+### Added
+- Settings file `~/.config/sessions/sessions.conf` (TOML, every line commented), created with the defaults on first run. Programs, agent options, sleep timings and prompts, colours, layout, keys and tmux options are all settings.
+- Settings screen: `Ctrl+S` in the list. Saving keeps your comments; hand edits are picked up by an open list.
+- `sessions config path | check | reset | edit`.
+
+### Changed
+- Folder completion in the new-session flow ignores case, and Tab right after a `/` lists every folder in it.
+
+### Fixed
+- A changed detach key reaches sessions that are already running.
+- An unreadable settings file means defaults and a warning, never a failed command (restore at boot keeps working).
+
+## [0.3.2] - 2026-11-30
+
+### Changed
+- The selected tab is a little lighter than the background.
+
+## [0.3.1] - 2026-11-30
+
+### Fixed
+- Codex's sign-in screen shows as needing you; the list notices a newly installed `codex` while open.
+- fish as login shell: command lines are quoted the fish way.
+- A Codex session started with a task shows working, not ready.
+
+## [0.3.0] - 2026-11-30
+
+### Added
+- Session kinds: Claude Code, Codex and shell. Codex sessions get live status through Codex hooks, resume after a reboot, and sleep/wake with hand-off notes. Shell sessions show `✓ idle` or the program running.
+- `sessions new --kind claude|codex|shell`; the new-session flow asks for the kind first and remembers your last pick.
+
+### Changed
+- `sessions.json` records each session's kind; versions before 0.3.0 cannot read it.
+
+## [0.2.4] - 2026-11-26
+
+### Changed
+- A purple bar at the left edge marks the selected tab.
+
+## [0.2.3] - 2026-11-26
+
+### Changed
+- Darker blue-grey highlight for the selected row.
+
+## [0.2.2] - 2026-11-26
+
 ### Added
 - One-line installer (`install.sh`) with checksum verification; release archives ship with `.sha256` files.
 - Manual (`docs/MANUAL.md`), screenshots, contributing guide, CI on Linux and macOS.

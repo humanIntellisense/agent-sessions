@@ -13,7 +13,7 @@ body:
     id: versions
     attributes:
       label: Versions
-      description: "Output of: sessions --version; tmux -V; claude --version"
+      description: "Output of: sessions --version; tmux -V; claude --version and/or codex --version"
     validations:
       required: true
   - type: input
@@ -25,5 +25,5 @@ body:
     id: logs
     attributes:
       label: Logs
-      description: Relevant lines from ~/.local/state/sessions/hook.log, `sessions restore`, or `journalctl --user -u sessions-restore`.
+      description: Relevant lines from ~/.local/state/sessions/hook.log, `sessions config check`, `sessions restore`, or `journalctl --user -u sessions-restore`.
       render: text

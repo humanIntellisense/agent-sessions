@@ -1,17 +1,25 @@
 #!/usr/bin/env bash
-# Stand-in for `claude`, used only to render README screenshots (scripts/demo/screenshots.sh).
-# It reports status through the same hooks Claude Code calls, writes a tiny transcript so the
-# tab shows a token count, and prints a short illustrative screen for the preview pane.
-id=""; name=""
-while [ $# -gt 0 ]; do
-  case "$1" in
-    --session-id|--resume) id="$2"; shift 2 ;;
-    -n) name="$2"; shift 2 ;;
-    --remote-control|--settings) shift 2 ;;
-    *) shift ;;
-  esac
-done
-hook() { printf '%s' "$2" | "$SESSIONS_BIN" hook "$1" >/dev/null 2>&1; }
+# Stand-in for `claude` and `codex`, used only to render README screenshots
+# (scripts/demo/screenshots.sh). It reports status through the same hooks the real programs call,
+# writes a tiny transcript so Claude tabs show a token count, and prints a short illustrative
+# screen for the preview pane. Called as codex (DEMO_AGENT=codex) it parses codex's arguments.
+id=""; name=""; agent=${DEMO_AGENT:-claude}
+if [ "$agent" = codex ]; then
+  [ "$1" = resume ] && { id="$2"; shift 2; }
+  [ -z "$id" ] && id="codex-demo-$$"
+  # codex isn't told the session name: ask tmux
+  name=$(tmux display-message -p '#S')
+else
+  while [ $# -gt 0 ]; do
+    case "$1" in
+      --session-id|--resume) id="$2"; shift 2 ;;
+      -n) name="$2"; shift 2 ;;
+      --remote-control|--settings) shift 2 ;;
+      *) shift ;;
+    esac
+  done
+fi
+hook() { printf '%s' "$2" | "$SESSIONS_BIN" hook "$1" --agent "$agent" >/dev/null 2>&1; }
 transcript="$DEMO_DIR/transcripts/$id.jsonl"
 mkdir -p "$(dirname "$transcript")"
 tokens() {
@@ -60,6 +68,14 @@ case "$name" in
     printf '%s> %sWrite a draft post about our move to Postgres 17\n\n' "$DIM" "$R"
     printf '  %s●%s Write posts/2026-11-postgres-17.md\n\n' "$ACC" "$R"
     printf '  Draft is ready: 1,150 words, 4 sections, 2 code samples.\n'
+    hook Stop '{}'
+    ;;
+  review)
+    printf '%s>_ OpenAI Codex%s\n\n' "$BOLD" "$R"
+    printf '%s› %sReview the last commit for bugs\n\n' "$DIM" "$R"
+    printf '  %s•%s Ran git show --stat HEAD\n' "$ACC" "$R"
+    printf '  %s•%s Read src/orders/service.rs\n\n' "$ACC" "$R"
+    printf '  Two findings: an unchecked unwrap in\n  service.rs:88 and a missing index on\n  orders.customer_id. Details below.\n'
     hook Stop '{}'
     ;;
   *)

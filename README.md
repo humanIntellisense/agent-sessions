@@ -25,21 +25,22 @@ You start Claude Code on a server in `screen` or `tmux`, give it a task, detach,
 - **Made for a phone over SSH.** Keyboard only, readable at 45 columns, two-line tabs with a live preview underneath. Works in Termius, JuiceSSH and any normal terminal.
 - **Status you can trust.** Status comes from Claude Code's own hooks, not from scraping the screen: `● waiting feedback`, `⠹ working`, `✓ finished`.
 - **Attach in one key, detach with Ctrl+Q.** Each session is Claude Code in its own tmux session. Your own tmux setup is untouched.
-- **Remote Control on.** Every session also shows up by name in the Claude mobile and web apps.
+- **Remote Control on.** Every Claude session also shows up by name in the Claude mobile and web apps (one setting turns it off).
 - **Back after a reboot.** Sessions restart at boot and resume the same conversation, before anyone logs in.
 - **Claude Code, Codex or a plain shell.** Each session runs one of the three. Codex sessions get the same live status, resume and sleep/wake; shell sessions show `✓ idle` or the program running in them.
-- **Sleep and wake.** `sessions sleep` pauses every session, has each write hand-off notes, and closes it. On wake, each starts a fresh conversation from its notes. The ones that were mid-task carry on; the others wait for you.
+- **Sleep and wake.** `sessions sleep` (or `zz` in the list) pauses every session, has each write hand-off notes, and closes it. On wake, each starts a fresh conversation from its notes. The ones that were mid-task carry on; the others wait for you.
+- **Everything is a setting.** Keys, colours, layout, timings, prompts, agent options and tmux options live in one commented file. Change them in the app (Ctrl+S) or in any text editor.
 
 <table>
 <tr>
 <td width="34%"><img src="docs/images/phone.png" alt="Phone layout: two-line tabs with the preview below"></td>
-<td><img src="docs/images/wide.png" alt="Laptop layout: tabs on the left, live preview on the right"><br><br><img src="docs/images/new-session.png" alt="New session: pick a recent folder or type a path"></td>
+<td><img src="docs/images/wide.png" alt="Laptop layout: tabs on the left, live preview on the right"><br><br><img src="docs/images/new-session.png" alt="New session: pick a recent folder or type a path"><br><br><img src="docs/images/settings.png" alt="Settings: sections, values and help for the selected setting"></td>
 </tr>
 </table>
 
 ## Install
 
-You need **tmux 3.0+** and **[Claude Code](https://docs.claude.com/en/docs/claude-code/overview)** signed in on the machine that runs the sessions.
+You need **tmux 3.0+** on the machine that runs the sessions, plus **[Claude Code](https://docs.claude.com/en/docs/claude-code/overview)** and/or the **[Codex CLI](https://github.com/openai/codex)** signed in for agent sessions. Shell sessions need neither.
 
 **Prebuilt binary** (Linux x86_64/arm64, static; macOS Intel/Apple Silicon):
 
@@ -63,7 +64,7 @@ cargo build --release && cp target/release/sessions ~/.local/bin/
 sessions install
 ```
 
-`sessions install` writes the config and sets up restore at boot (systemd user service + linger on Linux, `@reboot` cron without systemd, a LaunchAgent on macOS). Run it once.
+`sessions install` writes the generated files and sets up restore at boot (systemd user service + linger on Linux, `@reboot` cron without systemd, a LaunchAgent on macOS). Run it once.
 
 <details>
 <summary>tmux on your system</summary>
@@ -85,7 +86,7 @@ sessions install
 sessions                 # open the list
 ```
 
-Press `n`, pick what to run (`c` Claude Code, `x` Codex, `s` shell; your last pick is preselected), pick a folder, give the session a name and (optionally) a first task. It starts in that folder. Press `Enter` to attach, talk to Claude, and press **Ctrl+Q** to come back to the list. Press `q` to close the list; the sessions keep running.
+Press `n`, pick what to run (`c` Claude Code, `x` Codex, `s` shell; your last pick is preselected), pick a folder (Tab completes, ignoring case), give the session a name and (optionally) a first task. It starts in that folder. Press `Enter` to attach, talk to the agent, and press **Ctrl+Q** to come back to the list. Press `q` to close the list; the sessions keep running.
 
 From a script or another shell:
 
@@ -120,7 +121,7 @@ Every key can be changed in the settings.
 
 ## Settings
 
-Programs, sleep timings and prompts, colours, layout, keys and the tmux options are all settings in `~/.config/sessions/sessions.conf`, created on first run with today's defaults and a comment on each line. Change them in the list with **Ctrl+S**, or edit the file: the open list picks up the change. `sessions config check` reports anything it can't use; that setting keeps its default. Every setting is listed in the [manual](docs/MANUAL.md#settings).
+Programs, agent options (Remote Control, extra arguments), sleep timings and prompts, colours, layout, keys and the tmux options are all settings in `~/.config/sessions/sessions.conf`, created on first run with the defaults and a comment on each line. Nothing about your machine is built in: paths are found on `PATH` or set here. Change them in the list with **Ctrl+S**, or edit the file: the open list picks up the change. `sessions config check` reports anything it can't use; that setting keeps its default. Every setting is listed in the [manual](docs/MANUAL.md#settings).
 
 ## Sleep and wake
 
@@ -178,4 +179,4 @@ Bug reports, ideas and pull requests are welcome. See [CONTRIBUTING.md](CONTRIBU
 
 [MIT](LICENSE) © 2026 Emmanuel Orfanakis
 
-*Not affiliated with or endorsed by Anthropic. Claude and Claude Code are trademarks of Anthropic.*
+*Not affiliated with or endorsed by Anthropic or OpenAI. Claude and Claude Code are trademarks of Anthropic; Codex is a trademark of OpenAI.*
