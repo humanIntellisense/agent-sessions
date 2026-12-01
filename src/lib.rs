@@ -11,3 +11,4 @@ pub mod install;
 pub mod sleep;
 pub mod hook;
 pub mod tui;
+pub mod update;
