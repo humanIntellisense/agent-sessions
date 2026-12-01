@@ -4,12 +4,14 @@ use std::path::{Path, PathBuf};
 use std::process::Command;
 
 const REPO: &str = "humanIntellisense/agent-sessions";
-const CURL: [&str; 5] = ["-fsSL", "--connect-timeout", "10", "--max-time", "120"];
+const CURL: [&str; 3] = ["-fsSL", "--connect-timeout", "10"];
+const DOWNLOAD_SECS: u64 = 120;
 
 #[derive(Debug, Clone, PartialEq)]
 pub struct Source {
     pub latest_url: String,
     pub download_base: String,
+    pub check_timeout: std::time::Duration,
 }
 
 impl Source {
@@ -17,6 +19,7 @@ impl Source {
         Source {
             latest_url: format!("https://github.com/{REPO}/releases/latest"),
             download_base: format!("https://github.com/{REPO}/releases/download"),
+            check_timeout: std::time::Duration::from_secs(20),
         }
     }
 
@@ -49,9 +52,10 @@ pub fn release_page(version: &str) -> String {
     format!("https://github.com/{REPO}/releases/tag/v{version}")
 }
 
-fn curl(args: &[&str]) -> Result<Vec<u8>> {
+fn curl(max_secs: u64, args: &[&str]) -> Result<Vec<u8>> {
     let out = Command::new("curl")
         .args(CURL)
+        .args(["--max-time", &max_secs.max(1).to_string()])
         .args(args)
         .output()
         .context("running curl (is it installed?)")?;
@@ -63,7 +67,7 @@ fn curl(args: &[&str]) -> Result<Vec<u8>> {
 }
 
 pub fn check(source: &Source, current: &str) -> Result<Check> {
-    let url = curl(&["-I", "-o", "/dev/null", "-w", "%{url_effective}", &source.latest_url])?;
+    let url = curl(source.check_timeout.as_secs(), &["-I", "-o", "/dev/null", "-w", "%{url_effective}", &source.latest_url])?;
     let url = String::from_utf8_lossy(&url).trim().to_string();
     let tag = url.trim_end_matches('/').rsplit('/').next().unwrap_or_default();
     let latest = parse_version(tag).ok_or_else(|| anyhow!("no release version in {url}"))?;
@@ -134,18 +138,24 @@ impl Drop for TempDir {
     }
 }
 
+pub fn private_dir(parent: &Path) -> Result<PathBuf> {
+    use std::os::unix::fs::DirBuilderExt;
+    let dir = parent.join(format!("sessions-update-{}", uuid::Uuid::new_v4().simple()));
+    std::fs::DirBuilder::new()
+        .mode(0o700)
+        .create(&dir)
+        .with_context(|| format!("creating {}", dir.display()))?;
+    Ok(dir)
+}
+
 pub fn install(source: &Source, version: &str, target: &str, exe: &Path) -> Result<()> {
-    static NEXT: std::sync::atomic::AtomicUsize = std::sync::atomic::AtomicUsize::new(0);
-    let n = NEXT.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
-    let tmp = TempDir(std::env::temp_dir().join(format!("sessions-update-{}-{n}", std::process::id())));
-    let _ = std::fs::remove_dir_all(&tmp.0);
-    std::fs::create_dir_all(&tmp.0).with_context(|| format!("creating {}", tmp.0.display()))?;
+    let tmp = TempDir(private_dir(&std::env::temp_dir())?);
     let file = format!("sessions-{target}.tar.gz");
     let base = format!("{}/v{version}", source.download_base.trim_end_matches('/'));
     let tarball = tmp.0.join(&file);
     let sumfile = tmp.0.join(format!("{file}.sha256"));
-    curl(&["-o", &tarball.to_string_lossy(), &format!("{base}/{file}")])?;
-    curl(&["-o", &sumfile.to_string_lossy(), &format!("{base}/{file}.sha256")])?;
+    curl(DOWNLOAD_SECS, &["-o", &tarball.to_string_lossy(), &format!("{base}/{file}")])?;
+    curl(DOWNLOAD_SECS, &["-o", &sumfile.to_string_lossy(), &format!("{base}/{file}.sha256")])?;
     let expected = std::fs::read_to_string(&sumfile)?.split_whitespace().next().unwrap_or_default().to_string();
     if sha256(&tarball)? != expected {
         bail!("checksum mismatch for {file}; nothing installed");

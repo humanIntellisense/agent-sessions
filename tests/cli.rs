@@ -280,7 +280,7 @@ fn update_without_terminal_only_reports() {
 #[test]
 fn update_unreachable_fails_cleanly() {
     let t = TestEnv::new();
-    let src = sessions::update::Source { latest_url: "file:///nonexistent/x/v1.0.0".into(), download_base: "file:///nonexistent".into() };
+    let src = sessions::update::Source { latest_url: "file:///nonexistent/x/v1.0.0".into(), download_base: "file:///nonexistent".into(), ..sessions::update::Source::github() };
     let o = run_update(&t, &src, &[]);
     assert!(!o.status.success());
     assert!(String::from_utf8_lossy(&o.stderr).starts_with("error:"), "{}", String::from_utf8_lossy(&o.stderr));

@@ -132,6 +132,7 @@ pub fn fake_release(dir: &std::path::Path, version: &str, body: &str) -> session
     sessions::update::Source {
         latest_url: format!("file://{}", latest.display()),
         download_base: format!("file://{}", dir.join("dl").display()),
+        ..sessions::update::Source::github()
     }
 }
 

@@ -58,6 +58,7 @@ pub struct App {
     pub cwd: PathBuf,
     pub sleeping: bool,
     pub updating: bool,
+    pub installed: Option<String>,
     pub last_kind: crate::store::Kind,
     pub codex_available: bool,
     pub config: crate::config::Config,
@@ -100,6 +101,7 @@ impl App {
             cwd,
             sleeping: false,
             updating: false,
+            installed: None,
             last_kind: Default::default(),
             config: Default::default(),
             theme: Default::default(),
@@ -149,9 +151,9 @@ impl App {
 
     pub fn on_key(&mut self, key: KeyEvent) -> Action {
         if key.modifiers.contains(KeyModifiers::CONTROL) && key.code == KeyCode::Char('c') {
-            if self.sleeping && !std::mem::take(&mut self.quit_armed) {
+            if (self.sleeping || self.updating) && !std::mem::take(&mut self.quit_armed) {
                 self.quit_armed = true;
-                self.flash = Some("still sleeping sessions — Ctrl+C again quits and leaves them half-done".to_string());
+                self.flash = Some(self.busy_quit_warning("Ctrl+C"));
                 return Action::None;
             }
             return Action::Quit;
@@ -234,6 +236,14 @@ impl App {
         }
     }
 
+    fn busy_quit_warning(&self, key: &str) -> String {
+        if self.sleeping {
+            format!("still sleeping sessions — {key} again quits and leaves them half-done")
+        } else {
+            format!("still updating — {key} again quits and cancels the update")
+        }
+    }
+
     fn check_rename(&self, old: &str, new: &str) -> Result<(), String> {
         let others: Vec<String> = self.names().into_iter().filter(|n| n != old).collect();
         crate::store::validate_name(new, &super::newflow::names_store(&others), None)
@@ -247,10 +257,10 @@ impl App {
         if action == Some(A::Sleep) && sleep_armed {
             return Action::Sleep(None);
         }
-        if action == Some(A::Quit) && self.sleeping && !armed {
+        if action == Some(A::Quit) && (self.sleeping || self.updating) && !armed {
             self.quit_armed = true;
             let q = self.keys.label(A::Quit);
-            self.flash = Some(format!("still sleeping sessions — {q} again quits and leaves them half-done"));
+            self.flash = Some(self.busy_quit_warning(&q));
             return Action::None;
         }
         let n = self.visible_rows().len();
@@ -319,10 +329,13 @@ impl App {
                 }
             }
             A::Update => {
-                if !self.updating {
+                if let Some(v) = &self.installed {
+                    self.flash = Some(format!("installed {v} — quit and reopen sessions to use it"));
+                } else if self.updating {
+                    self.flash = Some("already checking for updates…".to_string());
+                } else {
                     return Action::CheckUpdate;
                 }
-                self.flash = Some("already checking for updates…".to_string());
             }
             A::Filter => self.mode = Mode::Filter,
             A::Help => self.mode = Mode::Help,

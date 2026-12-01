@@ -186,7 +186,10 @@ fn finished(app: &mut App, work: &mut Work, done: Done) {
         Done::UpdateInstalled(result) => {
             app.updating = false;
             app.flash = Some(match result {
-                Ok(v) => format!("installed {v} — quit and reopen sessions to use it"),
+                Ok(v) => {
+                    app.installed = Some(v.clone());
+                    format!("installed {v} — quit and reopen sessions to use it")
+                }
                 Err(e) => format!("update: {e:#}"),
             });
         }

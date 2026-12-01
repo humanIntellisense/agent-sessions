@@ -46,7 +46,7 @@ fn newer_local_version_is_up_to_date() {
 
 #[test]
 fn check_with_unreachable_source_errors() {
-    let src = Source { latest_url: "file:///nonexistent/latest/tag/v1.0.0".into(), download_base: "file:///nonexistent".into() };
+    let src = Source { latest_url: "file:///nonexistent/latest/tag/v1.0.0".into(), download_base: "file:///nonexistent".into(), ..sessions::update::Source::github() };
     assert!(check(&src, "0.4.7").is_err());
 }
 
@@ -89,4 +89,32 @@ fn install_location_refuses_cargo_and_build_dirs() {
     assert!(install_location(&build.join("sessions"), &home).is_err());
     let exe = old_binary(d.path());
     assert_eq!(install_location(&exe, &home).unwrap(), exe.canonicalize().unwrap());
+}
+
+#[test]
+fn private_temp_dir_is_owner_only_and_unique() {
+    let d = tempfile::tempdir().unwrap();
+    let a = sessions::update::private_dir(d.path()).unwrap();
+    let b = sessions::update::private_dir(d.path()).unwrap();
+    assert_ne!(a, b);
+    assert_eq!(std::fs::metadata(&a).unwrap().permissions().mode() & 0o777, 0o700);
+}
+
+#[test]
+fn check_gives_up_on_a_stalled_server() {
+    let listener = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+    let port = listener.local_addr().unwrap().port();
+    std::thread::spawn(move || {
+        let held: Vec<_> = listener.incoming().take(1).collect();
+        std::thread::sleep(std::time::Duration::from_secs(30));
+        drop(held);
+    });
+    let src = Source {
+        latest_url: format!("http://127.0.0.1:{port}/releases/latest"),
+        check_timeout: std::time::Duration::from_secs(1),
+        ..Source::github()
+    };
+    let began = std::time::Instant::now();
+    assert!(check(&src, "0.4.7").is_err());
+    assert!(began.elapsed() < std::time::Duration::from_secs(5), "{:?}", began.elapsed());
 }

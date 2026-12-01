@@ -749,3 +749,24 @@ fn help_lists_update_key() {
     let all = render(&a, 60, 30, None).join("\n");
     assert!(all.lines().any(|l| l.trim_start().starts_with("u ") && l.contains("check for a new version")), "{all}");
 }
+
+#[test]
+fn u_after_install_repeats_reopen_message() {
+    let mut a = app();
+    a.installed = Some("9.9.9".into());
+    assert_eq!(a.on_key(key('u')), Action::None);
+    assert!(a.flash.as_deref().unwrap_or("").contains("reopen"), "{:?}", a.flash);
+}
+
+#[test]
+fn quit_while_updating_needs_confirmation() {
+    let mut a = app();
+    a.updating = true;
+    assert_eq!(a.on_key(key('q')), Action::None);
+    assert!(a.flash.as_deref().unwrap_or("").contains("still updating"), "{:?}", a.flash);
+    assert_eq!(a.on_key(key('q')), Action::Quit);
+    let mut a = app();
+    a.updating = true;
+    assert_eq!(a.on_key(ctrl('c')), Action::None);
+    assert_eq!(a.on_key(ctrl('c')), Action::Quit);
+}
