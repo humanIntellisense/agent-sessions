@@ -8,12 +8,23 @@ All notable changes are listed here. The format follows [Keep a Changelog](https
 
 ### Fixed
 - Going back (Esc) from the name step to the folder step: digits and arrows pick a recent folder again, starting from the one picked before. A typed path is kept, and an arrow key returns to the recent list.
+- The installer's "not in your PATH" hint names the right file for your shell (`~/.zshrc`, `~/.bashrc`, `fish_add_path`, or `~/.profile`); it used to always say `~/.profile`, which zsh doesn't read.
+
+### Changed
+- README install steps for each system: Linux (tmux per distribution, restore at boot), macOS (Homebrew, PATH, Remote Login), Windows via WSL (with systemd for restore), other systems from source; plus updating, pinning a version and removing.
+- Building from source declares its minimum Rust version, 1.88.
+- Internal design and planning notes removed from the repository.
 
 ## [0.4.2] - 2026-12-01
 
 ### Added
 - `zz` in the list sleeps every running session at once (the second press is the confirmation). `z` alone still asks about the selected session; `Z` still asks about all.
 - Settings screenshot; the README and manual cover Codex, shell sessions and settings throughout.
+
+### Changed
+- Screenshots and demo regenerated with Codex and shell sessions.
+- Changelog filled in for 0.2.2 to 0.4.1; contributing guide, security notes and bug template cover Codex and settings.
+- Comments removed from the code; the contributing guide asks for none.
 
 ## [0.4.1] - 2026-11-30
 
