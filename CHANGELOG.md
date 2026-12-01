@@ -4,6 +4,14 @@ All notable changes are listed here. The format follows [Keep a Changelog](https
 
 ## [Unreleased]
 
+## [0.4.6] - 2026-12-01
+
+### Changed
+- The selected tab's background is a little lighter: `theme.selected` defaults to `#2d2e3e` (was `#2a2b3c`). Settings files written by earlier versions keep the old value; change `theme.selected` in Ctrl+S or `sessions.conf` to use the new one.
+
+### Fixed
+- Screenshots show the highlight on both lines of the selected tab (the demo's HTML converter dropped it on the second line).
+
 ## [0.4.5] - 2026-12-01
 
 ### Removed

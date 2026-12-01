@@ -145,7 +145,7 @@ pub static SETTINGS: &[Setting] = &[
     s("ui.colors", K::Choice(&["auto", "truecolor", "256"]), D::Text("auto"),
       "Colour mode: auto (24-bit when the terminal says so), truecolor or 256.", Restart),
     color("theme.background", "#1e1e2e", "Background."),
-    color("theme.selected", "#2a2b3c", "Background of the selected tab."),
+    color("theme.selected", "#2d2e3e", "Background of the selected tab."),
     color("theme.text", "#cdd6f4", "Normal text."),
     color("theme.name", "#a6e3a1", "Session names."),
     color("theme.folder", "#cba6f7", "Folders, and the bar marking the selected tab."),

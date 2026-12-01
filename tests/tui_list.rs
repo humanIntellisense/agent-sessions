@@ -147,7 +147,7 @@ fn set_rows_keeps_selection_by_name() {
 }
 
 const BG: Color = Color::Rgb(0x1e, 0x1e, 0x2e);
-const SEL: Color = Color::Rgb(0x2a, 0x2b, 0x3c);
+const SEL: Color = Color::Rgb(0x2d, 0x2e, 0x3e);
 const ORANGE: Color = Color::Rgb(0xfa, 0xb3, 0x87);
 
 fn buffer(a: &App, w: u16, h: u16, preview: Option<&str>) -> ratatui::buffer::Buffer {

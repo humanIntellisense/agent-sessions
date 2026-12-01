@@ -53,8 +53,7 @@ def apply(codes, st):
         i += 1
 
 
-def line_html(line, cols):
-    st = dict(fg=None, bg=None, bold=False, dim=False)
+def line_html(line, cols, st):
     out, width = [], 0
     for part in re.split(r"(\x1b\[[0-9;]*m)", line):
         if part.startswith("\x1b["):
@@ -82,7 +81,8 @@ def main():
     src, dst, cols, frame = sys.argv[1], sys.argv[2], int(sys.argv[3]), sys.argv[4]
     title = sys.argv[5] if len(sys.argv) > 5 else ""
     lines = open(src, encoding="utf-8").read().rstrip("\n").split("\n")
-    body = "\n".join(line_html(l, cols) for l in lines)
+    st = dict(fg=None, bg=None, bold=False, dim=False)
+    body = "\n".join(line_html(l, cols, st) for l in lines)
     if frame == "phone":
         chrome = '<div class="phone"><div class="notch"></div><pre>%s</pre></div>' % body
     else:

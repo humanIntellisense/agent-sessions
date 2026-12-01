@@ -242,7 +242,7 @@ Keys: a single character (`"n"`, `"S"` for Shift+s, `"/"`), `"ctrl+<character>"`
 | `ui.spinner` | `true` | Animate the working indicator. |
 | `ui.colors` | `"auto"` | Colour mode: auto (24-bit when the terminal says so), truecolor or 256. *(applies the next time the list opens)* |
 | `theme.background` | `"#1e1e2e"` | Background. |
-| `theme.selected` | `"#2a2b3c"` | Background of the selected tab. |
+| `theme.selected` | `"#2d2e3e"` | Background of the selected tab. |
 | `theme.text` | `"#cdd6f4"` | Normal text. |
 | `theme.name` | `"#a6e3a1"` | Session names. |
 | `theme.folder` | `"#cba6f7"` | Folders, and the bar marking the selected tab. |
