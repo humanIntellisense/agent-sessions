@@ -74,6 +74,7 @@ When space runs out, the second line keeps the status first, then the folder's o
 | `S` | start fresh: a new conversation in the same folder |
 | `z` | sleep the selected session (`y` to confirm) |
 | `zz` | sleep every running session at once (the second press is the confirmation) |
+| `u` | check for a new version and offer to install it (`y` to confirm); the list uses it the next time you open it |
 | `/` | filter by name; Esc clears |
 | `?` | help |
 | `Ctrl+S` | settings |
@@ -142,6 +143,7 @@ sessions restore [--wait-network]
 sessions sleep [name…]           sleep the named sessions, or all running ones
 sessions wake [name…]            wake the named sessions, or all asleep ones
 sessions install                 one-time setup: config files and restore at boot
+sessions update [--yes]          check for a new release and install it (--yes: without asking)
 sessions uninstall [--purge]     undo install; --purge also deletes saved sessions and notes
 sessions config path             print where the settings file is
 sessions config check            report problems in the settings file (exit 1 if any)
@@ -262,6 +264,7 @@ Keys: a single character (`"n"`, `"S"` for Shift+s, `"/"`), `"ctrl+<character>"`
 | `keys.start` | `"s"` | Start a stopped session / wake an asleep one. |
 | `keys.start_fresh` | `"S"` | Start the selected session with a new conversation. |
 | `keys.sleep` | `"z"` | Sleep the selected session (pressed twice: all sessions). |
+| `keys.update` | `"u"` | Check for a new version and offer to install it. |
 | `keys.filter` | `"/"` | Filter by name. |
 | `keys.help` | `"?"` | Show the keys. |
 | `keys.settings` | `"ctrl+s"` | Open the settings. |

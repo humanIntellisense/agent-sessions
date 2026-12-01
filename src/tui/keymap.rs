@@ -68,6 +68,7 @@ pub enum ListAction {
     Start,
     StartFresh,
     Sleep,
+    Update,
     Filter,
     Help,
     Settings,
@@ -76,7 +77,7 @@ pub enum ListAction {
     Up,
 }
 
-fn entries(k: &Keys) -> [(ListAction, &'static str, &str); 12] {
+fn entries(k: &Keys) -> [(ListAction, &'static str, &str); 13] {
     use ListAction::*;
     [
         (New, "keys.new", &k.new),
@@ -85,6 +86,7 @@ fn entries(k: &Keys) -> [(ListAction, &'static str, &str); 12] {
         (Start, "keys.start", &k.start),
         (StartFresh, "keys.start_fresh", &k.start_fresh),
         (Sleep, "keys.sleep", &k.sleep),
+        (Update, "keys.update", &k.update),
         (Filter, "keys.filter", &k.filter),
         (Help, "keys.help", &k.help),
         (Settings, "keys.settings", &k.settings),
@@ -106,6 +108,7 @@ fn slot<'a>(k: &'a mut Keys, key: &str) -> &'a mut String {
         "keys.start" => &mut k.start,
         "keys.start_fresh" => &mut k.start_fresh,
         "keys.sleep" => &mut k.sleep,
+        "keys.update" => &mut k.update,
         "keys.filter" => &mut k.filter,
         "keys.help" => &mut k.help,
         "keys.settings" => &mut k.settings,

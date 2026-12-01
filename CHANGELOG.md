@@ -4,6 +4,11 @@ All notable changes are listed here. The format follows [Keep a Changelog](https
 
 ## [Unreleased]
 
+## [0.5.0] - 2026-12-01
+
+### Added
+- `u` in the list and `sessions update` check for a new release and, if you confirm, download it, verify its checksum and replace the binary. Nothing restarts: running sessions keep going, and the list uses the new version the next time you open it. `keys.update` changes the key; `sessions update --yes` installs without asking.
+
 ## [0.4.7] - 2026-12-01
 
 ### Changed

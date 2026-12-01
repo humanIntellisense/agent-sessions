@@ -147,6 +147,8 @@ fn attach(term: &mut DefaultTerminal, ctx: &Ctx, name: &str) -> Result<()> {
 enum Done {
     Slept(String),
     Started { name: String, created: bool, attached: bool, result: Result<()> },
+    UpdateChecked(Result<crate::update::Check>),
+    UpdateInstalled(Result<String>),
 }
 
 struct Work {
@@ -166,6 +168,27 @@ fn finished(app: &mut App, work: &mut Work, done: Done) {
             work.sleeps = work.sleeps.saturating_sub(1);
             app.sleeping = work.sleeps > 0;
             app.flash = Some(msg);
+        }
+        Done::UpdateChecked(result) => {
+            app.updating = false;
+            match result {
+                Ok(crate::update::Check::UpToDate { current }) => app.flash = Some(format!("{current} is the latest version")),
+                Ok(crate::update::Check::Available { latest, .. }) if matches!(app.mode, app::Mode::List) => {
+                    app.mode = app::Mode::Confirm(app::Confirm::Update(latest));
+                }
+                Ok(crate::update::Check::Available { latest, .. }) => {
+                    let u = app.keys.label(keymap::ListAction::Update);
+                    app.flash = Some(format!("{latest} is available: press {u} to update"));
+                }
+                Err(e) => app.flash = Some(format!("update: {e:#}")),
+            }
+        }
+        Done::UpdateInstalled(result) => {
+            app.updating = false;
+            app.flash = Some(match result {
+                Ok(v) => format!("installed {v} — quit and reopen sessions to use it"),
+                Err(e) => format!("update: {e:#}"),
+            });
         }
         Done::Started { name, created, attached, result } => match result {
             Ok(()) if !attached => app.flash = Some(format!("{name} started")),
@@ -331,6 +354,24 @@ fn perform(
             Ok(()) => app.flash = Some(format!("{old} → {new}")),
             Err(e) => app.flash = Some(format!("{e:#}")),
         },
+        Action::CheckUpdate => {
+            app.updating = true;
+            app.flash = Some("checking for updates…".to_string());
+            let tx = work.tx.clone();
+            std::thread::spawn(move || {
+                let result = crate::update::check(&crate::update::Source::from_env(), env!("CARGO_PKG_VERSION"));
+                let _ = tx.send(Done::UpdateChecked(result));
+            });
+        }
+        Action::InstallUpdate(version) => {
+            app.updating = true;
+            app.flash = Some(format!("downloading {version}…"));
+            let tx = work.tx.clone();
+            std::thread::spawn(move || {
+                let result = install_update(&version).map(|()| version);
+                let _ = tx.send(Done::UpdateInstalled(result));
+            });
+        }
         Action::Sleep(names) => {
             let n = names.as_ref().map(Vec::len);
             app.flash = Some(match n {
@@ -355,6 +396,14 @@ fn perform(
         refresh(ctx, app);
     }
     Ok(true)
+}
+
+fn install_update(version: &str) -> Result<()> {
+    let home = std::env::var_os("HOME").map(std::path::PathBuf::from).unwrap_or_default();
+    let exe = crate::update::install_location(&std::env::current_exe()?, &home)?;
+    let target = crate::update::target_triple()
+        .ok_or_else(|| anyhow::anyhow!("no prebuilt binary for {} {}", std::env::consts::OS, std::env::consts::ARCH))?;
+    crate::update::install(&crate::update::Source::from_env(), version, target, &exe)
 }
 
 fn confirm_in_background(ctx: &Ctx, work: &Work, name: &str, pending: ops::Pending, created: bool, attached: bool) {

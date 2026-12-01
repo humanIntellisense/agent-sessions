@@ -10,6 +10,7 @@ use std::path::PathBuf;
 pub enum Confirm {
     Delete(String),
     Sleep(Vec<String>),
+    Update(String),
 }
 
 #[derive(Debug, Clone, PartialEq)]
@@ -36,6 +37,8 @@ pub enum Action {
     SaveSetting { key: String, value: crate::config::Value },
     ResetSetting { key: String },
     EditExternal { key: String },
+    CheckUpdate,
+    InstallUpdate(String),
 }
 
 impl Action {
@@ -54,6 +57,7 @@ pub struct App {
     pub recent_dirs: Vec<PathBuf>,
     pub cwd: PathBuf,
     pub sleeping: bool,
+    pub updating: bool,
     pub last_kind: crate::store::Kind,
     pub codex_available: bool,
     pub config: crate::config::Config,
@@ -95,6 +99,7 @@ impl App {
             recent_dirs,
             cwd,
             sleeping: false,
+            updating: false,
             last_kind: Default::default(),
             config: Default::default(),
             theme: Default::default(),
@@ -192,6 +197,7 @@ impl App {
             Mode::Confirm(c) => match (key.code, c) {
                 (KeyCode::Char('y'), Confirm::Delete(name)) => Action::Delete(name),
                 (KeyCode::Char('y'), Confirm::Sleep(names)) => Action::Sleep(Some(names)),
+                (KeyCode::Char('y'), Confirm::Update(version)) => Action::InstallUpdate(version),
                 _ => Action::None,
             },
             Mode::Rename { old, mut input, .. } => match key.code {
@@ -311,6 +317,12 @@ impl App {
                         self.flash = Some(format!("{} is not running — {z} again sleeps all", r.name));
                     }
                 }
+            }
+            A::Update => {
+                if !self.updating {
+                    return Action::CheckUpdate;
+                }
+                self.flash = Some("already checking for updates…".to_string());
             }
             A::Filter => self.mode = Mode::Filter,
             A::Help => self.mode = Mode::Help,

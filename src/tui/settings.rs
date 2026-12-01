@@ -93,6 +93,7 @@ fn check_key_clash(config: &Config, key: &str, value: &str) -> Result<(), String
         "keys.start" => &mut keys.start,
         "keys.start_fresh" => &mut keys.start_fresh,
         "keys.sleep" => &mut keys.sleep,
+        "keys.update" => &mut keys.update,
         "keys.filter" => &mut keys.filter,
         "keys.help" => &mut keys.help,
         "keys.settings" => &mut keys.settings,

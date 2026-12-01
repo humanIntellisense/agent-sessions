@@ -700,3 +700,52 @@ fn footer_shows_zz_when_it_fits() {
     let footer = narrow.last().unwrap();
     assert!(!footer.contains("zz") && !footer.contains('…'), "{footer}");
 }
+
+#[test]
+fn u_checks_for_updates() {
+    let mut a = app();
+    assert_eq!(a.on_key(key('u')), Action::CheckUpdate);
+}
+
+#[test]
+fn u_while_updating_does_nothing() {
+    let mut a = app();
+    a.updating = true;
+    assert_eq!(a.on_key(key('u')), Action::None);
+    assert!(a.flash.as_deref().unwrap_or("").contains("already checking"), "{:?}", a.flash);
+}
+
+#[test]
+fn u_works_while_sleeping() {
+    let mut a = app();
+    a.sleeping = true;
+    assert_eq!(a.on_key(key('u')), Action::CheckUpdate);
+}
+
+#[test]
+fn confirm_update_y_installs() {
+    use sessions::tui::app::Confirm;
+    let mut a = app();
+    a.mode = Mode::Confirm(Confirm::Update("9.9.9".into()));
+    assert_eq!(a.on_key(key('y')), Action::InstallUpdate("9.9.9".into()));
+    a.mode = Mode::Confirm(Confirm::Update("9.9.9".into()));
+    assert_eq!(a.on_key(key('n')), Action::None);
+    assert!(matches!(a.mode, Mode::List));
+}
+
+#[test]
+fn update_prompt_shows_versions() {
+    use sessions::tui::app::Confirm;
+    let mut a = app();
+    a.mode = Mode::Confirm(Confirm::Update("9.9.9".into()));
+    let all = render(&a, 60, 20, None).join("\n");
+    assert!(all.contains(&format!("{} → 9.9.9? y/n", env!("CARGO_PKG_VERSION"))), "{all}");
+}
+
+#[test]
+fn help_lists_update_key() {
+    let mut a = app();
+    a.on_key(key('?'));
+    let all = render(&a, 60, 30, None).join("\n");
+    assert!(all.lines().any(|l| l.trim_start().starts_with("u ") && l.contains("check for a new version")), "{all}");
+}

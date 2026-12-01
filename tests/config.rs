@@ -265,3 +265,9 @@ fn retired_sleep_all_key_is_ignored_quietly() {
     assert!(l.warnings.is_empty(), "{:?}", l.warnings);
     assert!(SETTINGS.iter().all(|s| s.key != "keys.sleep_all"));
 }
+
+#[test]
+fn update_key_defaults_to_u() {
+    assert_eq!(Config::default().keys.update, "u");
+    assert!(SETTINGS.iter().any(|s| s.key == "keys.update"));
+}

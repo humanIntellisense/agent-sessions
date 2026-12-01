@@ -235,6 +235,7 @@ fn status_line(app: &App) -> Option<(String, Style)> {
     match &app.mode {
         Mode::Filter => Some((format!("/{}▏", app.filter), Style::default())),
         Mode::Confirm(Confirm::Delete(n)) => Some((format!("Delete {n}? This stops Claude. y/n"), ask)),
+        Mode::Confirm(Confirm::Update(v)) => Some((format!("Update {} → {v}? y/n", env!("CARGO_PKG_VERSION")), ask)),
         Mode::Confirm(Confirm::Sleep(v)) => {
             let z = app.keys.label(crate::tui::keymap::ListAction::Sleep);
             Some((format!("Sleep {}? y/n ({z} again: all)", v.join(", ")), ask))
@@ -262,6 +263,7 @@ fn help_lines(app: &App) -> Vec<(String, &'static str)> {
         (k(A::StartFresh), "start fresh (new conversation)"),
         (k(A::Sleep), "sleep selected (y to confirm)"),
         (format!("{0}{0}", k(A::Sleep)), "sleep all running sessions"),
+        (k(A::Update), "check for a new version"),
         (k(A::Filter), "filter by name"),
         (k(A::Settings), "settings"),
         (k(A::Help), "this help"),

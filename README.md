@@ -121,7 +121,7 @@ Or from a clone: `git clone https://github.com/humanIntellisense/agent-sessions 
 
 ### Updating and removing
 
-- **Update:** run the install command again. It fetches the latest release; `SESSIONS_VERSION=v0.4.2` before `sh` pins a version, and `SESSIONS_INSTALL_DIR=…` picks another folder. Running sessions are not interrupted.
+- **Update:** press `u` in the list or run `sessions update`. It checks for a new release and, if you confirm, downloads it, verifies its checksum and replaces the binary; running sessions keep going and the list uses the new version the next time you open it. Or run the install command again: it fetches the latest release; `SESSIONS_VERSION=v0.4.2` before `sh` pins a version, and `SESSIONS_INSTALL_DIR=…` picks another folder. Running sessions are not interrupted.
 - **Check:** `sessions --version`.
 - **Remove:** `sessions uninstall` (add `--purge` to also delete saved sessions and notes), then delete the `sessions` binary. See the [manual](docs/MANUAL.md#uninstall).
 
@@ -156,6 +156,7 @@ sessions attach api
 | `s` / `S` | start a stopped session: resume / fresh conversation (`s` wakes an asleep one) |
 | `z` | sleep the selected session (`y` to confirm) |
 | `zz` | sleep all running sessions (the second press is the confirmation) |
+| `u` | check for a new version and install it |
 | `/` | filter by name |
 | `?` | help |
 | `Ctrl+S` | settings |
