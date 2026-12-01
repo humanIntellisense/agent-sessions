@@ -186,16 +186,12 @@ impl App {
                 self.clamp();
                 Action::None
             }
-            Mode::Confirm(Confirm::Sleep(names))
-                if !names.is_empty() && self.keys.action(&key) == Some(super::keymap::ListAction::Sleep) =>
-            {
+            Mode::Confirm(Confirm::Sleep(_)) if self.keys.action(&key) == Some(super::keymap::ListAction::Sleep) => {
                 Action::Sleep(None)
             }
             Mode::Confirm(c) => match (key.code, c) {
                 (KeyCode::Char('y'), Confirm::Delete(name)) => Action::Delete(name),
-                (KeyCode::Char('y'), Confirm::Sleep(names)) => {
-                    Action::Sleep(if names.is_empty() { None } else { Some(names) })
-                }
+                (KeyCode::Char('y'), Confirm::Sleep(names)) => Action::Sleep(Some(names)),
                 _ => Action::None,
             },
             Mode::Rename { old, mut input, .. } => match key.code {
@@ -316,7 +312,6 @@ impl App {
                     }
                 }
             }
-            A::SleepAll => self.mode = Mode::Confirm(Confirm::Sleep(vec![])),
             A::Filter => self.mode = Mode::Filter,
             A::Help => self.mode = Mode::Help,
             A::Settings => self.mode = Mode::Settings(Default::default()),

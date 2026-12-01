@@ -4,6 +4,14 @@ All notable changes are listed here. The format follows [Keep a Changelog](https
 
 ## [Unreleased]
 
+## [0.4.5] - 2026-12-01
+
+### Removed
+- `Z` (sleep all, with a y/n question) and its `keys.sleep_all` setting. Use `zz` to sleep all running sessions: the second press is the confirmation. A `keys.sleep_all` line left in `sessions.conf` is ignored without a warning.
+
+### Changed
+- Help, README, manual and screenshots show `z` for the selected session and `zz` for all.
+
 ## [0.4.4] - 2026-12-01
 
 ### Fixed

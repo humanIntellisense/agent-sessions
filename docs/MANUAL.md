@@ -73,7 +73,6 @@ When space runs out, the second line keeps the status first, then the folder's o
 | `s` | start a stopped session (resume), or wake an asleep one |
 | `S` | start fresh: a new conversation in the same folder |
 | `z` | sleep the selected session (`y` to confirm) |
-| `Z` | sleep every running session (`y` to confirm) |
 | `zz` | sleep every running session at once (the second press is the confirmation) |
 | `/` | filter by name; Esc clears |
 | `?` | help |
@@ -263,7 +262,6 @@ Keys: a single character (`"n"`, `"S"` for Shift+s, `"/"`), `"ctrl+<character>"`
 | `keys.start` | `"s"` | Start a stopped session / wake an asleep one. |
 | `keys.start_fresh` | `"S"` | Start the selected session with a new conversation. |
 | `keys.sleep` | `"z"` | Sleep the selected session (pressed twice: all sessions). |
-| `keys.sleep_all` | `"Z"` | Sleep all sessions. |
 | `keys.filter` | `"/"` | Filter by name. |
 | `keys.help` | `"?"` | Show the keys. |
 | `keys.settings` | `"ctrl+s"` | Open the settings. |

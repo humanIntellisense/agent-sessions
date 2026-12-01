@@ -256,3 +256,12 @@ fn duration_text() {
     assert_eq!(sessions::sleep::duration_text(60), "1 minute");
     assert_eq!(sessions::sleep::duration_text(90), "90 seconds");
 }
+
+#[test]
+fn retired_sleep_all_key_is_ignored_quietly() {
+    let d = tempfile::tempdir().unwrap();
+    let p = write(d.path(), "[keys]\nsleep_all = \"Z\"\n");
+    let l = load(&p).unwrap();
+    assert!(l.warnings.is_empty(), "{:?}", l.warnings);
+    assert!(SETTINGS.iter().all(|s| s.key != "keys.sleep_all"));
+}

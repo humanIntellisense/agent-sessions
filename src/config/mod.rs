@@ -107,7 +107,6 @@ pub struct Keys {
     pub start: String,
     pub start_fresh: String,
     pub sleep: String,
-    pub sleep_all: String,
     pub filter: String,
     pub help: String,
     pub settings: String,
@@ -232,7 +231,6 @@ impl Config {
                 start: r.text("keys.start"),
                 start_fresh: r.text("keys.start_fresh"),
                 sleep: r.text("keys.sleep"),
-                sleep_all: r.text("keys.sleep_all"),
                 filter: r.text("keys.filter"),
                 help: r.text("keys.help"),
                 settings: r.text("keys.settings"),
@@ -319,7 +317,6 @@ fn current_values(c: &Config) -> HashMap<&'static str, Value> {
         ("keys.start", t(&c.keys.start)),
         ("keys.start_fresh", t(&c.keys.start_fresh)),
         ("keys.sleep", t(&c.keys.sleep)),
-        ("keys.sleep_all", t(&c.keys.sleep_all)),
         ("keys.filter", t(&c.keys.filter)),
         ("keys.help", t(&c.keys.help)),
         ("keys.settings", t(&c.keys.settings)),
@@ -397,6 +394,8 @@ pub fn parse_color(s: &str) -> Option<(u8, u8, u8)> {
     Some(((n >> 16) as u8, (n >> 8) as u8, n as u8))
 }
 
+const RETIRED: &[&str] = &["keys.sleep_all"];
+
 pub fn load(path: &Path) -> Result<Loaded> {
     let raw = match std::fs::read_to_string(path) {
         Ok(r) => r,
@@ -434,6 +433,9 @@ fn load_str(raw: &str, path: &Path) -> Loaded {
         }
         for (name, item) in table.iter() {
             let key = format!("{section}.{name}");
+            if RETIRED.contains(&key.as_str()) {
+                continue;
+            }
             let Some(setting) = find(&key) else {
                 warnings.push(format!("{key}: unknown setting"));
                 continue;

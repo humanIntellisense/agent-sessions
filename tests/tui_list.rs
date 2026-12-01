@@ -86,12 +86,27 @@ fn delete_requires_y() {
 }
 
 #[test]
-fn sleep_all_requires_y() {
+fn sleep_selected_requires_y() {
     let mut a = app();
-    a.on_key(key('Z'));
-    assert_eq!(a.on_key(key('y')), Action::Sleep(None));
     a.on_key(key('z'));
     assert_eq!(a.on_key(key('y')), Action::Sleep(Some(vec!["server-admin".into()])));
+}
+
+#[test]
+fn capital_z_does_nothing() {
+    let mut a = app();
+    assert_eq!(a.on_key(key('Z')), Action::None);
+    assert!(matches!(a.mode, Mode::List));
+    assert_eq!(a.on_key(key('y')), Action::None);
+}
+
+#[test]
+fn help_offers_zz_for_sleeping_all() {
+    let mut a = app();
+    a.on_key(key('?'));
+    let all = render(&a, 60, 30, None).join("\n");
+    assert!(all.lines().any(|l| l.trim_start().starts_with("zz ") && l.contains("sleep all")), "{all}");
+    assert!(!all.contains("z / Z"), "{all}");
 }
 
 #[test]

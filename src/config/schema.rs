@@ -169,7 +169,6 @@ pub static SETTINGS: &[Setting] = &[
     key("keys.start", "s", "Start a stopped session / wake an asleep one."),
     key("keys.start_fresh", "S", "Start the selected session with a new conversation."),
     key("keys.sleep", "z", "Sleep the selected session (pressed twice: all sessions)."),
-    key("keys.sleep_all", "Z", "Sleep all sessions."),
     key("keys.filter", "/", "Filter by name."),
     key("keys.help", "?", "Show the keys."),
     key("keys.settings", "ctrl+s", "Open the settings."),

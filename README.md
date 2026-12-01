@@ -154,8 +154,8 @@ sessions attach api
 | `r` | rename |
 | `d` | delete (`y` to confirm) |
 | `s` / `S` | start a stopped session: resume / fresh conversation (`s` wakes an asleep one) |
-| `z` / `Z` | sleep the selected / all sessions |
-| `zz` | sleep all sessions, no question |
+| `z` | sleep the selected session (`y` to confirm) |
+| `zz` | sleep all running sessions (the second press is the confirmation) |
 | `/` | filter by name |
 | `?` | help |
 | `Ctrl+S` | settings |
