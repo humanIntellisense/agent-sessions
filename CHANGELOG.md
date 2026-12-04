@@ -4,6 +4,12 @@ All notable changes are listed here. The format follows [Keep a Changelog](https
 
 ## [Unreleased]
 
+## [0.5.3] - 2026-12-04
+
+### Changed
+- The session list sits in a purple rounded box titled "Session List", with a scrollbar on its right edge when there are more sessions than fit.
+- The preview sits in a matching purple rounded box, closed on every side (its right and bottom edges were missing).
+
 ## [0.5.2] - 2026-12-04
 
 ### Changed

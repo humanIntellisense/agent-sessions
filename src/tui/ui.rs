@@ -5,7 +5,7 @@ use crate::view::{format_tokens, glyph, needs_you, Row};
 use ratatui::layout::{Constraint, Layout, Rect};
 use ratatui::style::{Color, Modifier, Style};
 use ratatui::text::{Line, Span};
-use ratatui::widgets::{Block, Borders, Clear, Paragraph};
+use ratatui::widgets::{Block, Clear, Paragraph};
 use ratatui::Frame;
 
 
@@ -185,8 +185,35 @@ fn tab_lines(row: &Row, width: usize, selected: bool, t: &Theme, spinner: bool) 
     vec![line1, Line::from(spans).style(base)]
 }
 
-fn draw_list(f: &mut Frame, app: &App, area: Rect, max_tabs: Option<usize>) {
+pub fn panel(title: String, t: &Theme) -> Block<'static> {
+    Block::bordered()
+        .border_type(ratatui::widgets::BorderType::Rounded)
+        .border_style(Style::default().fg(t.folder))
+        .title_top(Line::from(title).style(Style::default().fg(t.text).add_modifier(Modifier::BOLD)))
+}
+
+fn draw_scrollbar(f: &mut Frame, area: Rect, t: &Theme, total: usize, shown: usize, first: usize) {
+    use ratatui::widgets::{Scrollbar, ScrollbarOrientation, ScrollbarState};
+    if total <= shown || area.height < 3 {
+        return;
+    }
+    let track = area.inner(ratatui::layout::Margin { vertical: 1, horizontal: 0 });
+    let bar = Scrollbar::new(ScrollbarOrientation::VerticalRight)
+        .begin_symbol(None)
+        .end_symbol(None)
+        .track_symbol(Some("│"))
+        .track_style(Style::default().fg(t.muted))
+        .thumb_symbol("┃")
+        .thumb_style(Style::default().fg(t.folder));
+    let mut state = ScrollbarState::new(total - shown + 1).position(first).viewport_content_length(shown);
+    f.render_stateful_widget(bar, track, &mut state);
+}
+
+fn draw_list(f: &mut Frame, app: &App, outer: Rect, max_tabs: Option<usize>) {
     let t = &app.theme;
+    let block = panel(" Session List ".to_string(), t);
+    let area = block.inner(outer);
+    f.render_widget(block, outer);
     let rows = app.visible_rows();
     if rows.is_empty() {
         let new_key = app.keys.label(super::keymap::ListAction::New);
@@ -210,16 +237,13 @@ fn draw_list(f: &mut Frame, app: &App, area: Rect, max_tabs: Option<usize>) {
         .flat_map(|(i, r)| tab_lines(r, area.width as usize, i == app.selected, t, app.config.ui.spinner))
         .collect();
     f.render_widget(Paragraph::new(lines), area);
+    draw_scrollbar(f, outer, t, rows.len(), visible, start);
 }
 
-fn draw_preview(f: &mut Frame, app: &App, area: Rect, preview: Option<&str>, side: bool) {
+fn draw_preview(f: &mut Frame, app: &App, area: Rect, preview: Option<&str>) {
     let t = &app.theme;
     let title = app.selected_row().map(|r| format!(" {} ", r.name)).unwrap_or_default();
-    let borders = if side { Borders::LEFT | Borders::TOP } else { Borders::TOP };
-    let block = Block::default()
-        .borders(borders)
-        .border_style(Style::default().fg(t.muted))
-        .title(Span::styled(title, Style::default().fg(t.muted)));
+    let block = panel(title, t);
     let inner = block.inner(area);
     let text = preview.unwrap_or("");
     let all: Vec<&str> = text.trim_end().lines().collect();
@@ -316,15 +340,15 @@ pub fn draw(f: &mut Frame, app: &App, preview: Option<&str>) {
     if area.width >= app.config.ui.wide_columns {
         let [list, side] = Layout::horizontal([Constraint::Percentage(45), Constraint::Percentage(55)]).areas(body);
         draw_list(f, app, list, None);
-        draw_preview(f, app, side, preview, true);
+        draw_preview(f, app, side, preview);
     } else {
         let n = app.visible_rows().len();
-        let tabs = list_tabs_visible(body.height, n, app.config.ui.phone_tabs);
-        let list_h = if n == 0 { 1 } else { (tabs * 2) as u16 };
+        let tabs = list_tabs_visible(body.height.saturating_sub(2), n, app.config.ui.phone_tabs);
+        let list_h = if n == 0 { 3 } else { (tabs * 2) as u16 + 2 };
         let [list, below] = Layout::vertical([Constraint::Length(list_h), Constraint::Min(0)]).areas(body);
         draw_list(f, app, list, Some(tabs));
-        if below.height >= 2 {
-            draw_preview(f, app, below, preview, false);
+        if below.height >= 3 {
+            draw_preview(f, app, below, preview);
         }
     }
 

@@ -166,7 +166,7 @@ fn render_phone_tab_lines() {
     let lines = render(&a, 45, 30, None);
     assert!(lines[0].contains("sessions") && lines[0].contains("2 need you"));
     let y = find(&lines, "server-admin");
-    assert!(lines[y].contains("✻") && lines[y].contains("48k") && lines[y].trim_end().ends_with("2m"), "{}", lines[y]);
+    assert!(lines[y].contains("✻") && lines[y].contains("48k") && lines[y].trim_end_matches(['│', ' ']).ends_with("2m"), "{}", lines[y]);
     assert!(lines[y + 1].contains("~/server-admin") && lines[y + 1].contains("● waiting feedback"), "{}", lines[y + 1]);
     let y = find(&lines, "backup");
     assert!(lines[y + 1].contains("✓ finished"));
@@ -224,12 +224,12 @@ fn selected_tab_has_purple_bar_on_both_lines() {
     let lines = render(&a, 45, 30, None);
     let y = find(&lines, "server-admin") as u16;
     for dy in [0, 1] {
-        assert_eq!(b[(0, y + dy)].symbol(), ui::SELECTED_BAR);
-        assert_eq!(b[(0, y + dy)].fg, ui::Theme::default().folder);
+        assert_eq!(b[(1, y + dy)].symbol(), ui::SELECTED_BAR);
+        assert_eq!(b[(1, y + dy)].fg, ui::Theme::default().folder);
     }
     let y2 = find(&lines, "backup") as u16;
-    assert_eq!(b[(0, y2)].symbol(), " ");
-    assert_eq!(b[(0, y2 + 1)].symbol(), " ");
+    assert_eq!(b[(1, y2)].symbol(), " ");
+    assert_eq!(b[(1, y2 + 1)].symbol(), " ");
 }
 
 #[test]
@@ -238,7 +238,7 @@ fn selected_tab_has_highlight_background() {
     let b = buffer(&a, 45, 30, None);
     let lines = render(&a, 45, 30, None);
     let y = find(&lines, "server-admin") as u16;
-    for x in [0u16, 20, 44] {
+    for x in [1u16, 20, 43] {
         assert_eq!(b[(x, y)].bg, SEL);
         assert_eq!(b[(x, y + 1)].bg, SEL);
     }
@@ -340,10 +340,11 @@ fn tab_lines_align_to_the_same_right_edge() {
     let l1: Vec<char> = lines[y].chars().collect();
     let l2: Vec<char> = lines[y + 1].chars().collect();
     assert_eq!(l1.len(), 45);
-    assert_eq!(l1[44], ' ', "{}", lines[y]);
-    assert_eq!(l2[44], ' ', "{}", lines[y + 1]);
-    assert_eq!(&l1[42..44], &['2', 'm']);
-    assert_eq!(l2[43], 'k');
+    assert_eq!(l1[44], '│', "{}", lines[y]);
+    assert_eq!(l1[43], ' ', "{}", lines[y]);
+    assert_eq!(l2[43], ' ', "{}", lines[y + 1]);
+    assert_eq!(&l1[41..43], &['2', 'm']);
+    assert_eq!(l2[42], 'k');
 }
 
 #[test]
@@ -437,8 +438,7 @@ fn wide_columns_setting() {
     let mut a = app();
     let both = |a: &App| {
         let l = render(a, 120, 30, Some("PREVIEW-TEXT"));
-        let y = find(&l, "server-admin");
-        l[y].contains("PREVIEW-TEXT") || l.iter().any(|r| r.contains("server-admin") && r.contains("│"))
+        l[find(&l, "Session List")].matches('╭').count() == 2
     };
     assert!(both(&a), "default: 120 columns is wide");
     let mut c = a.config.clone();
@@ -810,4 +810,44 @@ fn a_users_own_update_key_still_clashes() {
     let (fixed, warnings) = validate_keys(&k);
     assert_eq!(fixed.update, "u");
     assert!(!warnings.is_empty());
+}
+
+#[test]
+fn list_and_preview_sit_in_purple_rounded_boxes() {
+    let a = app();
+    let purple = ui::Theme::default().folder;
+    for (w, h) in [(120u16, 30u16), (45, 30)] {
+        let b = buffer(&a, w, h, Some("PREVIEW-TEXT"));
+        let lines = render(&a, w, h, Some("PREVIEW-TEXT"));
+        let top = find(&lines, "Session List");
+        assert!(lines[top].starts_with('╭') && lines[top].contains("╮"), "{}", lines[top]);
+        assert_eq!(b[(0, top as u16)].fg, purple);
+        let corners: usize = lines.iter().map(|l| l.matches('╯').count()).sum();
+        assert_eq!(corners, 2, "list and preview both closed at the bottom right ({w}x{h}):\n{}", lines.join("\n"));
+        let p = find(&lines, "PREVIEW-TEXT");
+        assert!(lines[p].trim_end().ends_with('│'), "preview has a right border: {}", lines[p]);
+    }
+}
+
+#[test]
+fn long_list_shows_a_scrollbar() {
+    let mut a = app();
+    let many: Vec<_> = (0..20)
+        .map(|i| {
+            let mut r = a.rows[0].clone();
+            r.name = format!("s{i:02}");
+            r
+        })
+        .collect();
+    a.set_rows(many);
+    let lines = render(&a, 120, 20, None);
+    assert!(lines.iter().any(|l| l.starts_with('│') && l.contains('┃')), "thumb on the list border:\n{}", lines.join("\n"));
+    for _ in 0..19 {
+        a.on_key(key('j'));
+    }
+    let after = render(&a, 120, 20, None);
+    let thumb_rows = |ls: &[String]| ls.iter().position(|l| l.chars().take(60).any(|c| c == '┃')).unwrap();
+    assert!(thumb_rows(&after) > thumb_rows(&lines), "thumb moves down:\n{}", after.join("\n"));
+    let few = render(&app(), 120, 20, None);
+    assert!(!few.iter().any(|l| l.contains('┃')), "no scrollbar when everything fits");
 }
