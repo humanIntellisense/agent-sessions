@@ -95,6 +95,7 @@ pub struct Theme {
 #[derive(Debug, Clone, PartialEq)]
 pub struct Tmux {
     pub detach_key: String,
+    pub terminal_key: String,
     pub history_lines: u64,
     pub mouse: bool,
     pub status_bar: bool,
@@ -221,6 +222,7 @@ impl Config {
             },
             tmux: Tmux {
                 detach_key: r.text("tmux.detach_key"),
+                terminal_key: r.text("tmux.terminal_key"),
                 history_lines: r.int("tmux.history_lines") as u64,
                 mouse: r.bool("tmux.mouse"),
                 status_bar: r.bool("tmux.status_bar"),
@@ -310,6 +312,7 @@ fn current_values(c: &Config) -> HashMap<&'static str, Value> {
         ("theme.error", t(&c.theme.error)),
         ("theme.claude", t(&c.theme.claude)),
         ("tmux.detach_key", t(&c.tmux.detach_key)),
+        ("tmux.terminal_key", t(&c.tmux.terminal_key)),
         ("tmux.history_lines", i(c.tmux.history_lines as i64)),
         ("tmux.mouse", b(c.tmux.mouse)),
         ("tmux.status_bar", b(c.tmux.status_bar)),
@@ -354,8 +357,8 @@ pub fn check(setting: &Setting, item: &toml_edit::Item) -> Result<Value, String>
             if t.is_empty() {
                 return Err("a key name cannot be empty".into());
             }
-            if setting.key == "tmux.detach_key" {
-                crate::install::check_detach_key(&t)?;
+            if setting.key.starts_with("tmux.") {
+                crate::install::check_tmux_key(&t)?;
             } else {
                 let spec = crate::tui::keymap::parse_key(&t)?;
                 if let Some(why) = crate::tui::keymap::reserved(setting.key, &spec) {

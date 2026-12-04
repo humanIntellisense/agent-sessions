@@ -279,6 +279,7 @@ fn help_lines(app: &App) -> Vec<(String, &'static str)> {
     use super::keymap::ListAction as A;
     let k = |a| app.keys.label(a);
     let detach = crate::tui::keymap::parse_key(&app.config.tmux.detach_key).map(|s| s.label()).unwrap_or_default();
+    let terminal = crate::tui::keymap::parse_key(&app.config.tmux.terminal_key).map(|s| s.label()).unwrap_or_default();
     vec![
         (format!("{}/{} ↑/↓", k(A::Down), k(A::Up)), "move"),
         ("Enter".into(), "attach (starts it if stopped)"),
@@ -296,6 +297,7 @@ fn help_lines(app: &App) -> Vec<(String, &'static str)> {
         (k(A::Help), "this help"),
         (k(A::Quit), "quit (sessions keep running)"),
         (detach, "inside a session: back to the list"),
+        (terminal, "inside a session: a terminal there"),
         ("marks".into(), "cx = Codex, $ = shell"),
     ]
 }

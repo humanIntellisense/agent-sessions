@@ -7,7 +7,7 @@ fn dirs() -> Vec<String> {
 
 #[test]
 fn tmux_conf_has_ctrl_q_and_status() {
-    let c = tmux_conf_contents(&sessions::config::Config::default().tmux);
+    let c = tmux_conf_contents(&sessions::config::Config::default().tmux, None);
     for line in [
         "set -g mouse off",
         "set -g history-limit 50000",
@@ -175,7 +175,7 @@ fn tmux_conf_from_settings() {
     t.mouse = true;
     t.status_bar = false;
     t.detach_key = "ctrl+t".into();
-    let c = tmux_conf_contents(&t);
+    let c = tmux_conf_contents(&t, None);
     for line in ["set -g history-limit 1000", "set -g mouse on", "set -g status off", "bind -n C-t detach-client",
                  r#"set -g status-right "^T back to sessions""#] {
         assert!(c.lines().any(|l| l == line), "missing: {line}\n{c}");
@@ -206,10 +206,10 @@ fn bad_detach_key_is_rejected_on_load() {
 #[test]
 fn detach_key_must_be_a_usable_letter() {
     for bad in ["ctrl+\\", "ctrl+;", "ctrl+\"", "ctrl+#", "ctrl+m", "ctrl+i", "ctrl+h", "ctrl+b", "ctrl+1"] {
-        assert!(check_detach_key(bad).is_err(), "{bad} accepted");
+        assert!(check_tmux_key(bad).is_err(), "{bad} accepted");
     }
-    assert_eq!(check_detach_key("ctrl+t"), Ok("C-t".into()));
-    assert_eq!(check_detach_key("Ctrl+Q"), Ok("C-q".into()));
+    assert_eq!(check_tmux_key("ctrl+t"), Ok("C-t".into()));
+    assert_eq!(check_tmux_key("Ctrl+Q"), Ok("C-q".into()));
 }
 
 #[test]
@@ -220,4 +220,55 @@ fn unreadable_file_is_defaults_with_warning() {
     let l = sessions::config::load(&p).unwrap();
     assert_eq!(l.config, sessions::config::Config::default());
     assert_eq!(l.warnings.len(), 1, "{:?}", l.warnings);
+}
+
+fn popup() -> TerminalPopup {
+    TerminalPopup { socket: "sessions-terminal".into(), conf: "/h/my conf/terminal.tmux.conf".into(), border: "#cba6f7".into() }
+}
+
+#[test]
+fn terminal_key_opens_a_popup_in_the_pane_folder() {
+    let c = tmux_conf_contents(&sessions::config::Config::default().tmux, Some(&popup()));
+    let bind = c.lines().find(|l| l.starts_with("bind -n C-t ")).expect(&c);
+    for part in [
+        r##"if -F "#{||:#{e|<:#{client_width},80},#{e|<:#{client_height},24}}" { display-popup -E -w 100% -h 100% "##,
+        "} { display-popup -E -w 60% -h 60% ",
+        r##"-d "#{pane_current_path}""##,
+        "-b rounded",
+        r##"-S "fg=#cba6f7""##,
+        r##"-T " terminal · #S · ^T closes ""##,
+        r##""TMUX= tmux -L sessions-terminal -f '/h/my conf/terminal.tmux.conf' new-session""##,
+    ] {
+        assert!(bind.contains(part), "missing {part}\n{bind}");
+    }
+    assert!(c.lines().any(|l| l == r#"set -g status-right "^T terminal  ^Q back to sessions""#), "{c}");
+}
+
+#[test]
+fn no_terminal_binding_without_popups_or_when_it_clashes_with_detach() {
+    let mut t = sessions::config::Config::default().tmux;
+    let c = tmux_conf_contents(&t, None);
+    assert!(!c.contains("display-popup"));
+    assert!(c.lines().any(|l| l == r#"set -g status-right "^Q back to sessions""#));
+    t.terminal_key = "ctrl+q".into();
+    assert!(!tmux_conf_contents(&t, Some(&popup())).contains("display-popup"));
+}
+
+#[test]
+fn terminal_conf_closes_on_both_keys_and_ends_with_its_client() {
+    let mut t = sessions::config::Config::default().tmux;
+    t.terminal_key = "ctrl+y".into();
+    let c = terminal_conf_contents(&t);
+    for line in ["set -g status off", "set -g prefix None", "set -g destroy-unattached on", "bind -n C-q detach-client", "bind -n C-y detach-client"] {
+        assert!(c.lines().any(|l| l == line), "missing: {line}\n{c}");
+    }
+}
+
+#[test]
+fn popups_need_tmux_3_3() {
+    use sessions::tmux::has_popups;
+    for (v, ok) in [("tmux 3.8", true), ("tmux 3.3a", true), ("tmux 3.10", true), ("tmux 4.0", true), ("tmux 3.2a", false),
+                    ("tmux 3.0", false), ("tmux next-3.6", true), ("tmux openbsd-7.5", true), ("tmux master", true)] {
+        assert_eq!(has_popups(v), ok, "{v}");
+    }
 }

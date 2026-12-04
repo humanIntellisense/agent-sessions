@@ -25,6 +25,7 @@ You start Claude Code on a server in `screen` or `tmux`, give it a task, detach,
 - **Made for a phone over SSH.** Keyboard only, readable at 45 columns, two-line tabs with a live preview underneath. Works in Termius, JuiceSSH and any normal terminal.
 - **Status you can trust.** Status comes from Claude Code's own hooks, not from scraping the screen: `● waiting feedback`, `⠹ working`, `✓ finished`.
 - **Attach in one key, detach with Ctrl+Q.** Each session is Claude Code in its own tmux session. Your own tmux setup is untouched.
+- **A terminal at hand.** Ctrl+T inside a session opens a shell in its folder, in a window over it, for a quick `ls` or `ranger`; Ctrl+T again closes it.
 - **Remote Control on.** Every Claude session also shows up by name in the Claude mobile and web apps (one setting turns it off).
 - **Back after a reboot.** Sessions restart at boot and resume the same conversation, before anyone logs in.
 - **Claude Code, Codex or a plain shell.** Each session runs one of the three. Codex sessions get the same live status, resume and sleep/wake; shell sessions show `✓ idle` or the program running in them.
@@ -162,6 +163,7 @@ sessions attach api
 | `Ctrl+S` | settings (`Esc`, `q` or `Ctrl+S` closes) |
 | `q` | close the list (sessions keep running) |
 | **`Ctrl+Q`** | inside a session: back to the list |
+| **`Ctrl+T`** | inside a session: a terminal in its folder, in a window over it (`Ctrl+T` again closes it) |
 
 Every key can be changed in the settings.
 

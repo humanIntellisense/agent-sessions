@@ -188,6 +188,38 @@ fn detach_key_applies_to_running_server() {
 }
 
 #[test]
+fn terminal_key_change_rebinds_in_the_running_server() {
+    let t = TestEnv::new();
+    let mut ctx = t.ctx();
+    sessions::install::ensure_generated(&ctx.paths, &ctx.sessions_bin, &ctx.config).unwrap();
+    let d = t.mkdir("a");
+    t.tmux.new_session("a", &d, &t.env, &["/bin/sh".to_string()]).unwrap();
+    let keys = || {
+        let o = std::process::Command::new("tmux")
+            .args(["-L", &t.tmux.socket, "list-keys", "-T", "root"])
+            .output()
+            .unwrap();
+        String::from_utf8_lossy(&o.stdout).into_owned()
+    };
+    if !sessions::tmux::supports_popups() {
+        return;
+    }
+    let bound = |k: &str, key: &str| k.lines().find(|l| l.split_whitespace().nth(3) == Some(key)).map(str::to_string);
+    let mouse = |k: &str| k.lines().filter(|l| l.contains("Mouse")).count();
+    let before = keys();
+    assert!(bound(&before, "C-t").is_some_and(|l| l.contains("display-popup")), "{before}");
+    ctx.config.tmux.terminal_key = "ctrl+y".into();
+    sessions::install::apply_tmux_settings(&ctx).unwrap();
+    let k = keys();
+    assert!(bound(&k, "C-y").is_some_and(|l| l.contains("display-popup")), "{k}");
+    assert_eq!(bound(&k, "C-t"), None, "old key still bound: {k}");
+    assert!(bound(&k, "C-q").is_some_and(|l| l.contains("detach-client")), "{k}");
+    assert_eq!(mouse(&k), mouse(&before), "tmux's own mouse bindings must stay");
+    let inner = std::fs::read_to_string(ctx.paths.terminal_conf()).unwrap();
+    assert!(inner.contains("bind -n C-y detach-client"), "{inner}");
+}
+
+#[test]
 fn apply_tmux_settings_without_server_is_ok() {
     let t = TestEnv::new();
     let ctx = t.ctx();

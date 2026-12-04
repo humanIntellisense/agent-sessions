@@ -157,6 +157,8 @@ pub static SETTINGS: &[Setting] = &[
     color("theme.claude", "#d97757", "The context-size mark on Claude tabs."),
     s("tmux.detach_key", K::Key, D::Text("ctrl+q"),
       "Key that leaves a session and returns to the list (ctrl+<letter>).", TmuxReload),
+    s("tmux.terminal_key", K::Key, D::Text("ctrl+t"),
+      "Key that opens a terminal in the session's folder, in a window over the session; pressed again, closes it (ctrl+<letter>).", TmuxReload),
     s("tmux.history_lines", K::Int { min: 100, max: 1_000_000 }, D::Int(50_000),
       "Scrollback lines kept per session.", TmuxReload),
     s("tmux.mouse", K::Bool, D::Bool(false),

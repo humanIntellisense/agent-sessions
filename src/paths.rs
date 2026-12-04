@@ -40,6 +40,9 @@ impl Paths {
     pub fn tmux_conf(&self) -> PathBuf {
         self.config_dir.join("tmux.conf")
     }
+    pub fn terminal_conf(&self) -> PathBuf {
+        self.config_dir.join("terminal.tmux.conf")
+    }
     pub fn hooks_file(&self) -> PathBuf {
         self.config_dir.join("claude-hooks.json")
     }

@@ -157,14 +157,19 @@ impl Tmux {
         self.run_ok(&["source-file", &conf]).map(|_| ())
     }
 
-    pub fn root_detach_keys(&self) -> Result<Vec<String>> {
+    pub fn root_keys_bound_by_sessions(&self) -> Result<Vec<String>> {
         let out = self.run_ok(&["list-keys", "-T", "root"])?;
         Ok(out
             .lines()
             .filter_map(|l| {
                 let mut w = l.split_whitespace().skip_while(|t| *t != "root").skip(1);
                 let key = w.next()?;
-                (w.next() == Some("detach-client")).then(|| key.to_string())
+                let ours = match w.next()? {
+                    "detach-client" => true,
+                    "if-shell" => l.contains("display-popup") && l.contains("terminal"),
+                    _ => false,
+                };
+                ours.then(|| key.to_string())
             })
             .collect())
     }
@@ -202,6 +207,34 @@ fn exact(name: &str) -> String {
 
 fn pane(name: &str) -> String {
     format!("={name}:")
+}
+
+pub fn terminal_socket(socket: &str) -> String {
+    format!("{socket}-terminal")
+}
+
+pub fn has_popups(version: &str) -> bool {
+    let v = version.trim().rsplit(' ').next().unwrap_or("");
+    let v = v.rsplit('-').next().unwrap_or(v);
+    let digits = |s: &str| s.chars().take_while(char::is_ascii_digit).collect::<String>().parse::<u32>().ok();
+    let mut parts = v.split('.');
+    match (parts.next().and_then(digits), parts.next().and_then(digits)) {
+        (Some(major), Some(minor)) => (major, minor) >= (3, 3),
+        _ => true,
+    }
+}
+
+pub fn supports_popups() -> bool {
+    static CACHE: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
+    *CACHE.get_or_init(|| {
+        Command::new("tmux")
+            .arg("-V")
+            .stdin(Stdio::null())
+            .output()
+            .ok()
+            .filter(|o| o.status.success())
+            .is_some_and(|o| has_popups(&String::from_utf8_lossy(&o.stdout)))
+    })
 }
 
 pub fn is_installed() -> bool {

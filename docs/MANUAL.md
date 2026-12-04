@@ -109,9 +109,15 @@ sessions new <name> [--kind claude|codex|shell] [--dir <folder>] [--prompt "<fir
 
 ## Attaching and detaching
 
-`Enter` in the list, or `sessions attach <name>`, attaches your terminal to the session. You are now talking to Claude directly. The bottom bar shows the session name and `^Q back to sessions`.
+`Enter` in the list, or `sessions attach <name>`, attaches your terminal to the session. You are now talking to Claude directly. The bottom bar shows the session name and `^T terminal  ^Q back to sessions`.
 
 Press **Ctrl+Q** (`tmux.detach_key`) to detach and return to the list. Claude keeps running. Closing the terminal or losing the SSH connection has the same effect.
+
+### A terminal in the session's folder
+
+Press **Ctrl+T** (`tmux.terminal_key`) inside a session to open a terminal in a window over it, in the session's folder (for a shell session, the folder it is in now). Run `ls`, `git status`, `ranger` or anything else there; the session keeps running underneath. Press **Ctrl+T** again, or Ctrl+Q, or type `exit`, to close it. The window takes 60% of the screen, or all of it on a small screen (under 80 columns or 24 lines). Each time it opens it starts a fresh shell. It needs tmux 3.3 or later; on older tmux the key does nothing.
+
+Ctrl+T inside a session belongs to sessions, so Claude Code's own Ctrl+T (show the task list) and a shell's Ctrl+T (fzf's file search) no longer reach them. Pick another key in the settings if you use those.
 
 By default the `sessions` tmux server has the mouse off and a 50,000-line scrollback (`[tmux]` settings). Its prefix key is tmux's default (`Ctrl+B`), so `Ctrl+B [` enters copy mode to scroll.
 
@@ -213,7 +219,7 @@ A value that can't be used (a typo, a number out of range, a key used twice) is 
 
 Most settings apply at once. Program paths and agent options apply to sessions started after the change; the tmux settings are loaded into the running sessions right away; `ui.refresh_ms` and `ui.colors` apply the next time the list opens. The environment variables below still win over the file.
 
-Keys: a single character (`"n"`, `"S"` for Shift+s, `"/"`), `"ctrl+<character>"`, or `"enter"`, `"esc"`, `"tab"`, `"up"`, `"down"`. `Enter`, `Esc`, `1`–`9`, `y` and `Ctrl+C` keep their fixed meanings and can't be taken, nor can `Ctrl+M`, `Ctrl+I` and `Ctrl+[` (terminals send them as Enter, Tab and Esc). `↑`/`↓` always move; `keys.up`/`keys.down` add a second key. Most terminals can't send `Ctrl+,` or `Ctrl+.`, so pick a letter. `tmux.detach_key` must be `ctrl+<letter>`, and not `ctrl+b` (tmux keeps Ctrl+B as its own prefix key, so it would never detach) or `ctrl+h`, `ctrl+i`, `ctrl+m` (terminals send them as Backspace, Tab and Enter).
+Keys: a single character (`"n"`, `"S"` for Shift+s, `"/"`), `"ctrl+<character>"`, or `"enter"`, `"esc"`, `"tab"`, `"up"`, `"down"`. `Enter`, `Esc`, `1`–`9`, `y` and `Ctrl+C` keep their fixed meanings and can't be taken, nor can `Ctrl+M`, `Ctrl+I` and `Ctrl+[` (terminals send them as Enter, Tab and Esc). `↑`/`↓` always move; `keys.up`/`keys.down` add a second key. Most terminals can't send `Ctrl+,` or `Ctrl+.`, so pick a letter. `tmux.detach_key` and `tmux.terminal_key` must be `ctrl+<letter>`, and not `ctrl+b` (tmux keeps Ctrl+B as its own prefix key) or `ctrl+h`, `ctrl+i`, `ctrl+m` (terminals send them as Backspace, Tab and Enter).
 
 | Setting | Default | What it does |
 |---|---|---|
@@ -255,6 +261,7 @@ Keys: a single character (`"n"`, `"S"` for Shift+s, `"/"`), `"ctrl+<character>"`
 | `theme.error` | `"#f38ba8"` | Errors. |
 | `theme.claude` | `"#d97757"` | The context-size mark on Claude tabs. |
 | `tmux.detach_key` | `"ctrl+q"` | Key that leaves a session and returns to the list (ctrl+<letter>). *(applies to tmux right away)* |
+| `tmux.terminal_key` | `"ctrl+t"` | Key that opens a terminal in the session's folder, in a window over the session; pressed again, closes it (ctrl+<letter>). *(applies to tmux right away)* |
 | `tmux.history_lines` | `50000` | Scrollback lines kept per session. *(applies to tmux right away)* |
 | `tmux.mouse` | `false` | Mouse support inside sessions. *(applies to tmux right away)* |
 | `tmux.status_bar` | `true` | Show the bar with the session name inside sessions. *(applies to tmux right away)* |
