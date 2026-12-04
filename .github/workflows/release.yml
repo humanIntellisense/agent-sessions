@@ -43,6 +43,15 @@ jobs:
         run: |
           rustup target add ${{ matrix.target }}
           cargo zigbuild --release --locked --target ${{ matrix.target }}
+      - name: Sign (ad hoc, so Apple Silicon Macs will run it)
+        if: matrix.tool == 'zigbuild'
+        run: |
+          v=0.29.0
+          a=apple-codesign-$v-x86_64-unknown-linux-musl
+          curl -fsSL -o /tmp/rcodesign.tar.gz "https://github.com/indygreg/apple-platform-rs/releases/download/apple-codesign%2F$v/$a.tar.gz"
+          echo "dbe85cedd8ee4217b64e9a0e4c2aef92ab8bcaaa41f20bde99781ff02e600002  /tmp/rcodesign.tar.gz" | sha256sum -c -
+          tar -xzf /tmp/rcodesign.tar.gz -C /tmp
+          /tmp/$a/rcodesign sign target/${{ matrix.target }}/release/sessions
       - name: Package
         run: |
           f=sessions-${{ matrix.target }}.tar.gz
