@@ -42,7 +42,7 @@ jobs:
         if: matrix.tool == 'zigbuild'
         run: |
           rustup target add ${{ matrix.target }}
-          cargo zigbuild --release --locked --target ${{ matrix.target }}
+          RUSTFLAGS="-C link-arg=-Wl,-headerpad_max_install_names" cargo zigbuild --release --locked --target ${{ matrix.target }}
       - name: Sign (ad hoc, so Apple Silicon Macs will run it)
         if: matrix.tool == 'zigbuild'
         run: |
