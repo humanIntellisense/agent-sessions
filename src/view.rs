@@ -1,7 +1,7 @@
 use crate::status::{State, Status};
 use crate::store::{Kind, SessionRecord, Store};
 use chrono::{DateTime, Duration, Utc};
-use std::collections::{HashMap, HashSet};
+use std::collections::HashMap;
 use std::path::Path;
 
 #[derive(Debug, Clone, PartialEq)]
@@ -44,13 +44,11 @@ pub fn effective_state(rec: &SessionRecord, status: Option<&Status>, running: bo
     }
 }
 
-fn rank(kind: Kind, s: State) -> u8 {
+fn rank(s: State) -> u8 {
     match s {
-        State::Waiting | State::Done if kind == Kind::Shell => 2,
-        State::Waiting => 0,
-        State::Done => 1,
-        State::Working => 2,
-        State::Stopped | State::Asleep => 3,
+        State::Working => 0,
+        State::Waiting | State::Done => 1,
+        State::Stopped | State::Asleep => 2,
     }
 }
 
@@ -58,7 +56,7 @@ fn rank(kind: Kind, s: State) -> u8 {
 pub fn build_rows(
     store: &Store,
     statuses: &HashMap<String, Status>,
-    running: &HashSet<String>,
+    running: &HashMap<String, DateTime<Utc>>,
     pane_cmds: &HashMap<String, String>,
     login_shell: &str,
     idle_names: &[String],
@@ -71,7 +69,7 @@ pub fn build_rows(
         .map(|rec| {
             let is_shell = rec.kind == Kind::Shell;
             let status = statuses.get(&rec.id).filter(|_| !is_shell);
-            let is_running = running.contains(&rec.name);
+            let is_running = running.contains_key(&rec.name);
             let (state, shell_msg) = match pane_cmds.get(&rec.name) {
                 Some(cmd) if is_shell && is_running => shell_state(idle_names, login_shell, cmd),
                 _ if is_shell && is_running => (State::Done, None),
@@ -102,10 +100,15 @@ pub fn build_rows(
                     .and_then(|s| s.transcript_path.as_deref())
                     .and_then(context_tokens),
             };
-            (changed, row)
+            let used = [Some(changed), running.get(&rec.name).copied(), rec.sleep.as_ref().map(|s| s.slept_at)]
+                .into_iter()
+                .flatten()
+                .max()
+                .unwrap_or(changed);
+            (used, row)
         })
         .collect();
-    rows.sort_by(|(ta, a), (tb, b)| rank(a.kind, a.state).cmp(&rank(b.kind, b.state)).then(tb.cmp(ta)));
+    rows.sort_by(|(ta, a), (tb, b)| rank(a.state).cmp(&rank(b.state)).then(tb.cmp(ta)));
     rows.into_iter().map(|(_, r)| r).collect()
 }
 

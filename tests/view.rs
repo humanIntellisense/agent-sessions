@@ -1,9 +1,9 @@
-use chrono::{Duration, Utc};
+use chrono::{DateTime, Duration, Utc};
 use sessions::paths::Paths;
 use sessions::status::{read_status, write_status, State, Status};
 use sessions::store::{Kind, SessionRecord, SleepInfo, Store};
 use sessions::view::{build_rows, effective_state, format_age, needs_you, shell_state, shorten_dir};
-use std::collections::{HashMap, HashSet};
+use std::collections::HashMap;
 use std::path::{Path, PathBuf};
 
 fn idle() -> Vec<String> {
@@ -36,37 +36,75 @@ fn sleep_info(ok: bool) -> SleepInfo {
 struct Fx {
     store: Store,
     statuses: HashMap<String, Status>,
-    running: HashSet<String>,
+    running: HashMap<String, DateTime<Utc>>,
     cmds: HashMap<String, String>,
 }
 
 impl Fx {
     fn new() -> Self {
-        Fx { store: Store::default(), statuses: HashMap::new(), running: HashSet::new(), cmds: HashMap::new() }
+        Fx { store: Store::default(), statuses: HashMap::new(), running: HashMap::new(), cmds: HashMap::new() }
     }
     fn add(&mut self, r: SessionRecord, s: Option<Status>, running: bool) {
         if let Some(s) = s {
             self.statuses.insert(r.id.clone(), s);
         }
         if running {
-            self.running.insert(r.name.clone());
+            self.running.insert(r.name.clone(), Utc::now() - Duration::days(30));
         }
         self.store.sessions.push(r);
     }
     fn rows(&self) -> Vec<sessions::view::Row> {
         build_rows(&self.store, &self.statuses, &self.running, &self.cmds, "/usr/bin/zsh", &idle(), Utc::now(), Path::new("/home/u"))
     }
+
+    fn touch(&mut self, name: &str, ago_s: i64) {
+        self.running.insert(name.into(), Utc::now() - Duration::seconds(ago_s));
+    }
+    fn names(&self) -> Vec<String> {
+        self.rows().into_iter().map(|r| r.name).collect()
+    }
 }
 
 #[test]
-fn sort_order_waiting_done_working_stopped() {
+fn in_progress_first_then_other_running_then_stopped() {
     let mut f = Fx::new();
     f.add(rec("stopped"), None, false);
-    f.add(rec("working"), Some(st(State::Working, 1)), true);
     f.add(rec("done"), Some(st(State::Done, 1)), true);
-    f.add(rec("waiting"), Some(st(State::Waiting, 1)), true);
-    let names: Vec<_> = f.rows().into_iter().map(|r| r.name).collect();
-    assert_eq!(names, ["waiting", "done", "working", "stopped"]);
+    f.add(rec("working"), Some(st(State::Working, 100)), true);
+    f.add(rec("waiting"), Some(st(State::Waiting, 2)), true);
+    assert_eq!(f.names(), ["working", "done", "waiting", "stopped"]);
+}
+
+#[test]
+fn most_recently_used_first_within_a_group() {
+    let mut f = Fx::new();
+    f.add(rec("old"), Some(st(State::Done, 50)), true);
+    f.add(rec("new"), Some(st(State::Done, 3000)), true);
+    f.touch("new", 5);
+    f.add(rec("a"), Some(st(State::Working, 10)), true);
+    f.add(rec("b"), Some(st(State::Working, 20)), true);
+    f.touch("b", 1);
+    assert_eq!(f.names(), ["b", "a", "new", "old"]);
+}
+
+#[test]
+fn stopped_sessions_by_last_activity() {
+    let mut f = Fx::new();
+    f.add(rec("long-ago"), Some(st(State::Stopped, 9000)), false);
+    f.add(rec("recent"), Some(st(State::Stopped, 60)), false);
+    let mut slept = rec("slept");
+    slept.sleep = Some(sleep_info(true));
+    f.add(slept, None, false);
+    assert_eq!(f.names(), ["slept", "recent", "long-ago"]);
+}
+
+#[test]
+fn busy_shell_counts_as_in_progress() {
+    let mut f = Fx::new();
+    f.add(kinded("sh", Kind::Shell), None, true);
+    f.cmds.insert("sh".into(), "npm".into());
+    f.add(rec("agent"), Some(st(State::Waiting, 1)), true);
+    assert_eq!(f.names(), ["sh", "agent"]);
 }
 
 #[test]
@@ -315,12 +353,14 @@ fn shell_row_has_no_tokens_or_interrupted() {
 }
 
 #[test]
-fn idle_shell_ranks_below_agents_needing_you() {
+fn idle_shell_sorts_by_use_with_other_idle_sessions() {
     let mut f = Fx::new();
     f.add(kinded("sh", Kind::Shell), None, true);
     f.cmds.insert("sh".into(), "zsh".into());
     f.add(rec("agent"), Some(st(State::Done, 500)), true);
-    assert_eq!(f.rows()[0].name, "agent");
+    assert_eq!(f.names(), ["agent", "sh"]);
+    f.touch("sh", 1);
+    assert_eq!(f.names(), ["sh", "agent"]);
 }
 
 #[test]

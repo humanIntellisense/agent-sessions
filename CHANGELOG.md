@@ -4,6 +4,11 @@ All notable changes are listed here. The format follows [Keep a Changelog](https
 
 ## [Unreleased]
 
+## [0.5.8] - 2026-12-04
+
+### Changed
+- The Session List puts sessions in progress on top, then the other running sessions, then stopped and asleep ones. Within each group the most recently used comes first, counting the last time you typed in a session, not only when its state changed.
+
 ## [0.5.7] - 2026-12-04
 
 ### Changed

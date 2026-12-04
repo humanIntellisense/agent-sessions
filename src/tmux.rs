@@ -48,15 +48,19 @@ impl Tmux {
     }
 
     pub fn list_sessions(&self) -> Result<HashSet<String>> {
-        let out = self.run(&["list-sessions", "-F", "#{session_name}"])?;
+        Ok(self.session_activity()?.into_keys().collect())
+    }
+
+    pub fn session_activity(&self) -> Result<std::collections::HashMap<String, chrono::DateTime<chrono::Utc>>> {
+        let out = self.run(&["list-sessions", "-F", "#{session_activity}\t#{session_name}"])?;
         if !out.status.success() {
             let err = String::from_utf8_lossy(&out.stderr);
             if err.contains("no server running") || err.contains("error connecting") || err.contains("No such file") {
-                return Ok(HashSet::new());
+                return Ok(Default::default());
             }
             bail!("tmux list-sessions: {}", err.trim());
         }
-        Ok(String::from_utf8_lossy(&out.stdout).lines().map(str::to_string).collect())
+        Ok(String::from_utf8_lossy(&out.stdout).lines().filter_map(parse_activity).collect())
     }
 
     pub fn pane_commands(&self) -> Result<std::collections::HashMap<String, String>> {
@@ -172,6 +176,12 @@ impl Tmux {
     pub fn kill_server(&self) {
         let _ = self.run(&["kill-server"]);
     }
+}
+
+pub fn parse_activity(line: &str) -> Option<(String, chrono::DateTime<chrono::Utc>)> {
+    let (secs, name) = line.split_once('\t')?;
+    let at = secs.parse().ok().and_then(|s| chrono::DateTime::from_timestamp(s, 0)).unwrap_or_default();
+    Some((name.to_string(), at))
 }
 
 pub fn new_session_args(name: &str, dir: &Path, env: &[(String, String)], argv: &[String]) -> Vec<String> {

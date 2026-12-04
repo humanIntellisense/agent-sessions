@@ -86,6 +86,24 @@ fn new_kill_rename_has_session() {
 }
 
 #[test]
+fn session_activity_is_recent_for_a_new_session() {
+    let t = TestEnv::new();
+    let sh = vec!["sleep".to_string(), "60".to_string()];
+    t.tmux.new_session("a b", t.root.path(), &[], &sh).unwrap();
+    let at = t.tmux.session_activity().unwrap()["a b"];
+    assert!((chrono::Utc::now() - at).num_seconds().abs() < 30, "{at}");
+}
+
+#[test]
+fn parse_activity_lines() {
+    use sessions::tmux::parse_activity;
+    let (name, at) = parse_activity("1700000000\tmy\tapp").unwrap();
+    assert_eq!((name.as_str(), at.timestamp()), ("my\tapp", 1_700_000_000));
+    assert_eq!(parse_activity("junk\tx").unwrap().1.timestamp(), 0);
+    assert!(parse_activity("noname").is_none());
+}
+
+#[test]
 fn similar_names_are_targeted_exactly() {
     let t = TestEnv::new();
     let sh = vec!["cat".to_string()];

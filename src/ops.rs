@@ -406,14 +406,14 @@ pub fn rename(ctx: &Ctx, old: &str, new: &str) -> Result<()> {
 
 pub fn load_rows(ctx: &Ctx) -> Result<(Vec<crate::view::Row>, Store)> {
     let store = Store::load(&ctx.paths)?;
-    let alive = running(ctx);
+    let alive = ctx.tmux.session_activity().unwrap_or_default();
     let mut statuses = std::collections::HashMap::new();
     for r in &store.sessions {
         match read_status(&ctx.paths, &r.id) {
             Some(s) => {
                 statuses.insert(r.id.clone(), s);
             }
-            None if alive.contains(&r.name) && r.kind != Kind::Shell => {
+            None if alive.contains_key(&r.name) && r.kind != Kind::Shell => {
                 let pane = ctx.tmux.capture_pane(&r.name).unwrap_or_default();
                 if let Some(msg) = crate::view::pane_blocker(&pane, r.kind) {
                     let st = Status { message: Some(msg), ..Status::new(State::Waiting) };
