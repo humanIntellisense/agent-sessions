@@ -229,19 +229,19 @@ fn popup() -> TerminalPopup {
 #[test]
 fn terminal_key_opens_a_popup_in_the_pane_folder() {
     let c = tmux_conf_contents(&sessions::config::Config::default().tmux, Some(&popup()));
-    let bind = c.lines().find(|l| l.starts_with("bind -n C-t ")).expect(&c);
+    let bind = c.lines().find(|l| l.starts_with("bind -n C-n ")).expect(&c);
     for part in [
         r##"if -F "#{||:#{e|<:#{client_width},80},#{e|<:#{client_height},24}}" { display-popup -E -w 100% -h 100% "##,
         "} { display-popup -E -w 60% -h 60% ",
         r##"-d "#{pane_current_path}""##,
         "-b rounded",
         r##"-S "fg=#cba6f7""##,
-        r##"-T " terminal · #S · ^T closes ""##,
+        r##"-T " terminal · #S · ^N closes ""##,
         r##""TMUX= tmux -L sessions-terminal -f '/h/my conf/terminal.tmux.conf' new-session""##,
     ] {
         assert!(bind.contains(part), "missing {part}\n{bind}");
     }
-    assert!(c.lines().any(|l| l == r#"set -g status-right "^T terminal  ^Q back to sessions""#), "{c}");
+    assert!(c.lines().any(|l| l == r#"set -g status-right "^N terminal  ^Q back to sessions""#), "{c}");
 }
 
 #[test]

@@ -7,7 +7,7 @@ All notable changes are listed here. The format follows [Keep a Changelog](https
 ## [0.6.0] - 2026-12-04
 
 ### Added
-- Ctrl+T inside a session opens a terminal in the session's folder, in a purple rounded window over it: 60% of the screen, all of it on a small screen. Ctrl+T again (or Ctrl+Q, or `exit`) closes it; the session keeps running underneath. The key is `tmux.terminal_key`. Needs tmux 3.3 or later.
+- Ctrl+N inside a session opens a terminal in the session's folder, in a purple rounded window over it: 60% of the screen, all of it on a small screen. Ctrl+N again (or Ctrl+Q, or `exit`) closes it; the session keeps running underneath. The key is `tmux.terminal_key`. Needs tmux 3.3 or later.
 
 ## [0.5.8] - 2026-12-04
 

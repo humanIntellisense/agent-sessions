@@ -109,15 +109,15 @@ sessions new <name> [--kind claude|codex|shell] [--dir <folder>] [--prompt "<fir
 
 ## Attaching and detaching
 
-`Enter` in the list, or `sessions attach <name>`, attaches your terminal to the session. You are now talking to Claude directly. The bottom bar shows the session name and `^T terminal  ^Q back to sessions`.
+`Enter` in the list, or `sessions attach <name>`, attaches your terminal to the session. You are now talking to Claude directly. The bottom bar shows the session name and `^N terminal  ^Q back to sessions`.
 
 Press **Ctrl+Q** (`tmux.detach_key`) to detach and return to the list. Claude keeps running. Closing the terminal or losing the SSH connection has the same effect.
 
 ### A terminal in the session's folder
 
-Press **Ctrl+T** (`tmux.terminal_key`) inside a session to open a terminal in a window over it, in the session's folder (for a shell session, the folder it is in now). Run `ls`, `git status`, `ranger` or anything else there; the session keeps running underneath. Press **Ctrl+T** again, or Ctrl+Q, or type `exit`, to close it. The window takes 60% of the screen, or all of it on a small screen (under 80 columns or 24 lines). Each time it opens it starts a fresh shell. It needs tmux 3.3 or later; on older tmux the key does nothing.
+Press **Ctrl+N** (`tmux.terminal_key`) inside a session to open a terminal in a window over it, in the session's folder (for a shell session, the folder it is in now). Run `ls`, `git status`, `ranger` or anything else there; the session keeps running underneath. Press **Ctrl+N** again, or Ctrl+Q, or type `exit`, to close it. The window takes 60% of the screen, or all of it on a small screen (under 80 columns or 24 lines). Each time it opens it starts a fresh shell. It needs tmux 3.3 or later; on older tmux the key does nothing.
 
-Ctrl+T inside a session belongs to sessions, so Claude Code's own Ctrl+T (show the task list) and a shell's Ctrl+T (fzf's file search) no longer reach them. Pick another key in the settings if you use those.
+Ctrl+N inside a session belongs to sessions, so Claude Code, Codex and the shell no longer see it (there it means "next line in history", the same as ↓). Pick another key in the settings if you use it.
 
 By default the `sessions` tmux server has the mouse off and a 50,000-line scrollback (`[tmux]` settings). Its prefix key is tmux's default (`Ctrl+B`), so `Ctrl+B [` enters copy mode to scroll.
 
@@ -261,7 +261,7 @@ Keys: a single character (`"n"`, `"S"` for Shift+s, `"/"`), `"ctrl+<character>"`
 | `theme.error` | `"#f38ba8"` | Errors. |
 | `theme.claude` | `"#d97757"` | The context-size mark on Claude tabs. |
 | `tmux.detach_key` | `"ctrl+q"` | Key that leaves a session and returns to the list (ctrl+<letter>). *(applies to tmux right away)* |
-| `tmux.terminal_key` | `"ctrl+t"` | Key that opens a terminal in the session's folder, in a window over the session; pressed again, closes it (ctrl+<letter>). *(applies to tmux right away)* |
+| `tmux.terminal_key` | `"ctrl+n"` | Key that opens a terminal in the session's folder, in a window over the session; pressed again, closes it (ctrl+<letter>). *(applies to tmux right away)* |
 | `tmux.history_lines` | `50000` | Scrollback lines kept per session. *(applies to tmux right away)* |
 | `tmux.mouse` | `false` | Mouse support inside sessions. *(applies to tmux right away)* |
 | `tmux.status_bar` | `true` | Show the bar with the session name inside sessions. *(applies to tmux right away)* |

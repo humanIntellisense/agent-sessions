@@ -207,12 +207,12 @@ fn terminal_key_change_rebinds_in_the_running_server() {
     let bound = |k: &str, key: &str| k.lines().find(|l| l.split_whitespace().nth(3) == Some(key)).map(str::to_string);
     let mouse = |k: &str| k.lines().filter(|l| l.contains("Mouse")).count();
     let before = keys();
-    assert!(bound(&before, "C-t").is_some_and(|l| l.contains("display-popup")), "{before}");
+    assert!(bound(&before, "C-n").is_some_and(|l| l.contains("display-popup")), "{before}");
     ctx.config.tmux.terminal_key = "ctrl+y".into();
     sessions::install::apply_tmux_settings(&ctx).unwrap();
     let k = keys();
     assert!(bound(&k, "C-y").is_some_and(|l| l.contains("display-popup")), "{k}");
-    assert_eq!(bound(&k, "C-t"), None, "old key still bound: {k}");
+    assert_eq!(bound(&k, "C-n"), None, "old key still bound: {k}");
     assert!(bound(&k, "C-q").is_some_and(|l| l.contains("detach-client")), "{k}");
     assert_eq!(mouse(&k), mouse(&before), "tmux's own mouse bindings must stay");
     let inner = std::fs::read_to_string(ctx.paths.terminal_conf()).unwrap();
