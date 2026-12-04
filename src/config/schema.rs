@@ -172,7 +172,7 @@ pub static SETTINGS: &[Setting] = &[
     key("keys.update", "u", "Check for a new version and offer to install it."),
     key("keys.filter", "/", "Filter by name."),
     key("keys.help", "?", "Show the keys."),
-    key("keys.settings", "ctrl+s", "Open the settings."),
+    key("keys.settings", "ctrl+s", "Open the settings; pressed again, close them."),
     key("keys.quit", "q", "Close the list (sessions keep running)."),
     key("keys.down", "j", "Move down (the arrow keys always work too)."),
     key("keys.up", "k", "Move up (the arrow keys always work too)."),

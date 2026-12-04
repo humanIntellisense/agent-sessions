@@ -113,7 +113,25 @@ fn check_key_clash(config: &Config, key: &str, value: &str) -> Result<(), String
     }
 }
 
+const MIN_WIDTH: u16 = 44;
+const MIN_HEIGHT: u16 = 14;
+
+pub fn overlay(area: Rect) -> Rect {
+    let w = (area.width * 3 / 5).max(MIN_WIDTH.min(area.width));
+    let h = (area.height * 3 / 5).max(MIN_HEIGHT.min(area.height));
+    Rect {
+        x: area.x + (area.width - w) / 2,
+        y: area.y + (area.height - h) / 2,
+        width: w,
+        height: h,
+    }
+}
+
 impl SettingsView {
+    pub fn browsing(&self) -> bool {
+        self.sub == Sub::Browse
+    }
+
     pub fn visible(&self) -> Vec<&'static Setting> {
         let f = self.filter.to_ascii_lowercase();
         if f.is_empty() {
@@ -224,6 +242,7 @@ impl SettingsView {
                 self.row = 0;
             }
             KeyCode::Esc => return Close,
+            KeyCode::Char('q') if !key.modifiers.contains(KeyModifiers::CONTROL) => return Close,
             KeyCode::Down | KeyCode::Char('j') => {
                 if self.row + 1 < self.visible().len() {
                     self.row += 1;
@@ -265,20 +284,21 @@ fn swatch(v: &Value) -> Option<Color> {
     config::parse_color(t).map(|(r, g, b)| Color::Rgb(r, g, b))
 }
 
-pub fn draw(f: &mut Frame, area: Rect, app: &App, view: &SettingsView) {
+pub fn draw(f: &mut Frame, outer: Rect, app: &App, view: &SettingsView) {
     let t = &app.theme;
+    f.render_widget(Clear, outer);
+    let frame = Block::bordered()
+        .border_type(ratatui::widgets::BorderType::Rounded)
+        .border_style(Style::default().fg(t.folder))
+        .style(Style::default().bg(t.background).fg(t.text))
+        .title_top(Line::from(" settings ").style(Style::default().fg(t.text).add_modifier(Modifier::BOLD)))
+        .title_top(Line::from(" Esc ✕ ").right_aligned())
+        .title_bottom(Line::from(" ↵ edit  d default ").right_aligned().style(Style::default().fg(t.muted)));
+    let area = frame.inner(outer);
+    f.render_widget(frame, outer);
     let w = area.width as usize;
-    f.render_widget(Clear, area);
-    f.render_widget(Paragraph::new("").style(Style::default().bg(t.background).fg(t.text)), area);
-    let [header, tabs, body, status] =
-        Layout::vertical([Constraint::Length(1), Constraint::Length(1), Constraint::Min(1), Constraint::Length(1)])
-            .areas(area);
-
-    let title = " settings";
-    let hint = "↵ edit  d default  Esc back ";
-    let gap = w.saturating_sub(title.len() + hint.chars().count());
-    let head = if gap == 0 { truncate(title, w) } else { format!("{title}{}{hint}", " ".repeat(gap)) };
-    f.render_widget(Paragraph::new(head).style(Style::default().fg(t.text).add_modifier(Modifier::BOLD)), header);
+    let [tabs, body, status] =
+        Layout::vertical([Constraint::Length(1), Constraint::Min(1), Constraint::Length(1)]).areas(area);
 
     let secs = sections();
     let tab_line = if view.filter.is_empty() && view.sub != Sub::Filter {

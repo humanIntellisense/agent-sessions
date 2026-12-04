@@ -170,7 +170,8 @@ impl App {
             Mode::Help => Action::None,
             Mode::Settings(mut view) => {
                 use super::settings::SettingsResult as R;
-                let result = view.on_key(key, &self.config);
+                let toggle = view.browsing() && self.keys.action(&key) == Some(super::keymap::ListAction::Settings);
+                let result = if toggle { R::Close } else { view.on_key(key, &self.config) };
                 if result != R::Close {
                     self.mode = Mode::Settings(view);
                 }

@@ -234,6 +234,7 @@ fn status_line(app: &App) -> Option<(String, Style)> {
     let ask = Style::default().fg(t.waiting).add_modifier(Modifier::BOLD);
     match &app.mode {
         Mode::Filter => Some((format!("/{}▏", app.filter), Style::default())),
+        Mode::Settings(_) => None,
         Mode::Confirm(Confirm::Delete(n)) => Some((format!("Delete {n}? This stops Claude. y/n"), ask)),
         Mode::Confirm(Confirm::Update(v)) => Some((format!("Update {} → {v}? y/n", env!("CARGO_PKG_VERSION")), ask)),
         Mode::Confirm(Confirm::Sleep(v)) => {
@@ -297,10 +298,6 @@ pub fn draw(f: &mut Frame, app: &App, preview: Option<&str>) {
         draw_help(f, app, area);
         return;
     }
-    if let Mode::Settings(view) = &app.mode {
-        super::settings::draw(f, area, app, view);
-        return;
-    }
     if let Mode::New(flow) = &app.mode {
         flow.draw(f, area, t);
         return;
@@ -351,4 +348,7 @@ pub fn draw(f: &mut Frame, app: &App, preview: Option<&str>) {
         keys.push_str(&extra);
     }
     f.render_widget(Paragraph::new(truncate(&keys, w)).style(Style::default().fg(t.muted)), footer);
+    if let Mode::Settings(view) = &app.mode {
+        super::settings::draw(f, super::settings::overlay(area), app, view);
+    }
 }

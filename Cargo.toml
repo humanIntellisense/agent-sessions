@@ -1,6 +1,6 @@
 [package]
 name = "sessions"
-version = "0.5.1"
+version = "0.5.2"
 edition = "2024"
 rust-version = "1.88"
 description = "Keyboard-first terminal manager for Claude Code, Codex and shell sessions in tmux: reach them over SSH from a phone, keep them across reboots, sleep and wake them with hand-off notes"

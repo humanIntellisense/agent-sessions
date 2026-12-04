@@ -240,3 +240,45 @@ fn failed_tmux_apply_is_retried_on_next_reload() {
     assert!(sessions::tui::reload_if_changed(&mut ctx, &mut a, &mut seen));
     assert!(std::fs::read_to_string(&conf).unwrap().contains("set -g mouse on"), "tmux settings applied on retry");
 }
+
+#[test]
+fn settings_window_is_sixty_percent_of_a_big_screen() {
+    use ratatui::layout::Rect;
+    let r = sessions::tui::settings::overlay(Rect::new(0, 0, 200, 50));
+    assert_eq!(r, Rect::new(40, 10, 120, 30));
+    let small = sessions::tui::settings::overlay(Rect::new(0, 0, 50, 20));
+    assert_eq!((small.width, small.height), (44, 14));
+    let tiny = sessions::tui::settings::overlay(Rect::new(0, 0, 30, 10));
+    assert_eq!(tiny, Rect::new(0, 0, 30, 10));
+}
+
+#[test]
+fn settings_window_floats_over_the_list() {
+    let a = settings();
+    let s = render(&a, 120, 40);
+    let lines: Vec<&str> = s.lines().collect();
+    assert!(lines[0].contains("sessions"), "list header still shows: {s}");
+    assert!(lines[8].contains("╭") && lines[8].contains("settings") && lines[8].contains("Esc ✕"), "{s}");
+    assert!(lines[31].contains("╰") && lines[31].contains("↵ edit"), "{s}");
+    assert!(lines.last().unwrap().contains("attach"), "list footer still shows: {s}");
+}
+
+#[test]
+fn q_and_the_settings_key_close_settings() {
+    let mut a = settings();
+    a.on_key(key('q'));
+    assert!(matches!(a.mode, Mode::List));
+    let mut a = settings();
+    a.on_key(ctrl('s'));
+    assert!(matches!(a.mode, Mode::List));
+}
+
+#[test]
+fn q_is_typed_while_filtering_settings() {
+    let mut a = settings();
+    a.on_key(key('/'));
+    a.on_key(key('q'));
+    assert!(matches!(a.mode, Mode::Settings(_)));
+    a.on_key(ctrl('s'));
+    assert!(matches!(a.mode, Mode::Settings(_)));
+}

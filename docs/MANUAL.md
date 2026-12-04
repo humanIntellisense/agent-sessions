@@ -206,7 +206,7 @@ Everything that used to be fixed (programs, sleep timings and prompts, colours, 
 
 Change settings either way:
 
-- **In the list:** press **Ctrl+S**. `←`/`→` switch section, `↑`/`↓` pick a setting, `/` searches by name, `Enter` changes it (toggles, cycles a choice, asks for the new key, or opens a one-line editor; long prompts open in `$VISUAL`/`$EDITOR`), `d` puts it back to its default, `Esc` goes back. Changed settings are marked `•`. Saving keeps everything else in the file, comments included.
+- **In the list:** press **Ctrl+S**. The settings open in a window over the list (60% of the screen; on a phone it takes most of it). `←`/`→` switch section, `↑`/`↓` pick a setting, `/` searches by name, `Enter` changes it (toggles, cycles a choice, asks for the new key, or opens a one-line editor; long prompts open in `$VISUAL`/`$EDITOR`), `d` puts it back to its default. `Esc`, `q` or `Ctrl+S` again closes the window (while you edit a value, `Esc` cancels the edit first). Changed settings are marked `•`. Saving keeps everything else in the file, comments included.
 - **In a text editor:** edit the file (or run `sessions config edit`). An open list picks up the change within a second.
 
 A value that can't be used (a typo, a number out of range, a key used twice) is reported, when the list opens and by `sessions config check`, and that setting keeps its default. Nothing else is affected. Deleting a line also puts that setting back to its default.
@@ -267,7 +267,7 @@ Keys: a single character (`"n"`, `"S"` for Shift+s, `"/"`), `"ctrl+<character>"`
 | `keys.update` | `"u"` | Check for a new version and offer to install it. If you bound `u` to another action, this moves to `U`, or has no key when `U` is taken too (`sessions update` still works). |
 | `keys.filter` | `"/"` | Filter by name. |
 | `keys.help` | `"?"` | Show the keys. |
-| `keys.settings` | `"ctrl+s"` | Open the settings. |
+| `keys.settings` | `"ctrl+s"` | Open the settings; pressed again, close them. |
 | `keys.quit` | `"q"` | Close the list (sessions keep running). |
 | `keys.down` | `"j"` | Move down (the arrow keys always work too). |
 | `keys.up` | `"k"` | Move up (the arrow keys always work too). |

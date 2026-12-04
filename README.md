@@ -159,7 +159,7 @@ sessions attach api
 | `u` | check for a new version and install it |
 | `/` | filter by name |
 | `?` | help |
-| `Ctrl+S` | settings |
+| `Ctrl+S` | settings (`Esc`, `q` or `Ctrl+S` closes) |
 | `q` | close the list (sessions keep running) |
 | **`Ctrl+Q`** | inside a session: back to the list |
 

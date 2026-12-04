@@ -4,6 +4,11 @@ All notable changes are listed here. The format follows [Keep a Changelog](https
 
 ## [Unreleased]
 
+## [0.5.2] - 2026-12-04
+
+### Changed
+- Settings (`Ctrl+S`) open in a window over the session list, 60% of the screen's width and height; on a small screen such as a phone it grows to stay readable. `Esc`, `q` or `Ctrl+S` again closes it.
+
 ## [0.5.1] - 2026-12-04
 
 ### Changed
