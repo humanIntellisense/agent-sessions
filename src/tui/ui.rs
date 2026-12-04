@@ -316,6 +316,30 @@ fn footer_keys(mut items: Vec<String>, extras: &[String], width: usize) -> Strin
         .unwrap_or_else(|| join(&items, " ", ""))
 }
 
+fn draw_footer(f: &mut Frame, app: &App, area: Rect) {
+    let t = &app.theme;
+    let block = panel(String::new(), t);
+    let inner = block.inner(area);
+    f.render_widget(block, area);
+    let width = inner.width as usize;
+    if let Some((text, style)) = status_line(app) {
+        f.render_widget(Paragraph::new(truncate(&format!(" {text}"), width)).style(style), inner);
+        return;
+    }
+    let km = &app.keys;
+    use super::keymap::ListAction as A;
+    let z = km.label(A::Sleep);
+    let base = vec![
+        "↵ attach".to_string(),
+        format!("{} new", km.label(A::New)),
+        format!("{} rename", km.label(A::Rename)),
+        format!("{} delete", km.label(A::Delete)),
+        format!("{} help", km.label(A::Help)),
+    ];
+    let keys = footer_keys(base, &[format!("{z} sleep"), format!("{z}{z} sleep all")], width);
+    f.render_widget(Paragraph::new(truncate(&keys, width)).style(Style::default().fg(t.muted)), inner);
+}
+
 pub fn overlay(area: Rect, min_width: u16, min_height: u16) -> Rect {
     let fill = |size: u16, min: u16| {
         let v = (size * 3 / 5).max(min.min(size));
@@ -363,15 +387,14 @@ pub fn draw(f: &mut Frame, app: &App, preview: Option<&str>) {
         f.render_widget(Paragraph::new(truncate("sessions", area.width as usize)), area);
         return;
     }
-    let [body, status, footer] =
-        Layout::vertical([Constraint::Min(1), Constraint::Length(1), Constraint::Length(3)]).areas(area);
-    let w = area.width as usize;
-
-    if area.width >= app.config.ui.wide_columns {
-        let [list, side] = Layout::horizontal([Constraint::Percentage(45), Constraint::Percentage(55)]).areas(body);
+    let footer = if area.width >= app.config.ui.wide_columns {
+        let [left, side] = Layout::horizontal([Constraint::Percentage(45), Constraint::Percentage(55)]).areas(area);
+        let [list, footer] = Layout::vertical([Constraint::Min(1), Constraint::Length(3)]).areas(left);
         draw_list(f, app, list, None);
         draw_preview(f, app, side, preview);
+        footer
     } else {
+        let [body, footer] = Layout::vertical([Constraint::Min(1), Constraint::Length(3)]).areas(area);
         let n = app.visible_rows().len();
         let tabs = list_tabs_visible(body.height.saturating_sub(2), n, app.config.ui.phone_tabs);
         let list_h = if n == 0 { 3 } else { (tabs * 2) as u16 + 2 };
@@ -380,27 +403,9 @@ pub fn draw(f: &mut Frame, app: &App, preview: Option<&str>) {
         if below.height >= 3 {
             draw_preview(f, app, below, preview);
         }
-    }
-
-    if let Some((text, style)) = status_line(app) {
-        f.render_widget(Paragraph::new(truncate(&format!(" {text}"), w)).style(style), status);
-    }
-    let footer_box = panel(String::new(), t);
-    let keys_area = footer_box.inner(footer);
-    f.render_widget(footer_box, footer);
-    let kw = keys_area.width as usize;
-    let km = &app.keys;
-    use super::keymap::ListAction as A;
-    let z = km.label(A::Sleep);
-    let base = vec![
-        "↵ attach".to_string(),
-        format!("{} new", km.label(A::New)),
-        format!("{} rename", km.label(A::Rename)),
-        format!("{} delete", km.label(A::Delete)),
-        format!("{} help", km.label(A::Help)),
-    ];
-    let keys = footer_keys(base, &[format!("{z} sleep"), format!("{z}{z} sleep all")], kw);
-    f.render_widget(Paragraph::new(truncate(&keys, kw)).style(Style::default().fg(t.muted)), keys_area);
+        footer
+    };
+    draw_footer(f, app, footer);
     match &app.mode {
         Mode::Settings(view) => super::settings::draw(f, super::settings::overlay(area), app, view),
         Mode::Help => draw_help(f, app, area),

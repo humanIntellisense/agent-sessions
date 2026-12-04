@@ -80,7 +80,7 @@ When space runs out, the second line keeps the status first, then the folder's o
 | `Ctrl+S` | settings |
 | `q` | close the list. Sessions keep running. While a sleep is in progress, `q` asks for a second `q`. |
 
-These are the default keys; each can be changed in the settings (`[keys]`). The help window (`?`, over the list; any key closes it) always shows the keys in use, and the box at the bottom of the list shows the most used ones.
+These are the default keys; each can be changed in the settings (`[keys]`). The help window (`?`, over the list; any key closes it) always shows the keys in use, and the box under the list shows the most used ones. Messages, questions (`y/n`) and what you type for filter and rename show in that box in place of the keys while they last.
 
 ![Help](images/help.png)
 

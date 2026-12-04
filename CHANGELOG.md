@@ -4,6 +4,12 @@ All notable changes are listed here. The format follows [Keep a Changelog](https
 
 ## [Unreleased]
 
+## [0.5.7] - 2026-12-04
+
+### Changed
+- On a wide screen the keys box sits under the Session List, as wide as it, and the preview takes the full height on the right.
+- No empty line above the keys box: messages, y/n questions and the filter and rename input show inside it in place of the keys while they last.
+
 ## [0.5.6] - 2026-12-04
 
 ### Changed

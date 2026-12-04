@@ -708,7 +708,7 @@ fn only_real_actions_reload_sessions() {
 #[test]
 fn footer_shows_zz_when_it_fits() {
     let a = app();
-    let wide = render(&a, 100, 20, None);
+    let wide = render(&a, 160, 20, None);
     let footer = &wide[find(&wide, "attach")];
     assert!(footer.contains("z sleep") && footer.contains("zz sleep all"), "{footer}");
     let narrow = render(&a, 45, 20, None);
@@ -904,4 +904,39 @@ fn help_opens_in_a_window_over_the_list() {
     assert!(phone.contains("cx = Codex, $ = shell") && phone.contains("back to the list"), "every key fits on a phone: {phone}");
     a.on_key(code(KeyCode::Esc));
     assert!(matches!(a.mode, Mode::List));
+}
+
+#[test]
+fn wide_layout_puts_keys_under_the_list_and_gives_the_preview_full_height() {
+    let a = app();
+    let lines = render(&a, 150, 30, Some("PREVIEW-TEXT"));
+    let chars = |y: usize| lines[y].chars().collect::<Vec<char>>();
+    let list_right = chars(0).iter().position(|&c| c == '╮').unwrap();
+    let keys = find(&lines, "attach");
+    assert_eq!(keys, 28);
+    assert_eq!(chars(keys - 1)[0], '╭', "keys box sits right under the list:\n{}", lines.join("\n"));
+    assert_eq!(chars(keys - 2)[0], '╰', "no gap between the list and the keys:\n{}", lines.join("\n"));
+    assert_eq!(chars(keys - 1)[list_right], '╮', "keys box as wide as the list:\n{}", lines.join("\n"));
+    assert_eq!(chars(0)[list_right + 1], '╭');
+    assert_eq!(chars(29)[list_right + 1], '╰', "preview reaches the bottom:\n{}", lines.join("\n"));
+}
+
+#[test]
+fn phone_layout_has_no_gap_above_the_keys() {
+    let a = app();
+    let lines = render(&a, 45, 30, Some("PREVIEW-TEXT"));
+    assert_eq!(find(&lines, "attach"), 28);
+    assert!(lines[26].starts_with('╰') && lines[27].starts_with('╭'), "{}", lines.join("\n"));
+}
+
+#[test]
+fn messages_and_prompts_show_in_the_keys_box() {
+    let mut a = app();
+    a.on_key(key('d'));
+    for (w, h) in [(150u16, 30u16), (45, 30)] {
+        let lines = render(&a, w, h, None);
+        let y = find(&lines, "Delete server-admin?");
+        assert_eq!(y, (h - 2) as usize, "{}", lines.join("\n"));
+        assert!(!lines.iter().any(|l| l.contains("attach")), "the prompt replaces the keys");
+    }
 }
