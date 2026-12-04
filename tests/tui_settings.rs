@@ -257,7 +257,7 @@ fn settings_window_floats_over_the_list() {
     let a = settings();
     let s = render(&a, 120, 40);
     let lines: Vec<&str> = s.lines().collect();
-    assert!(lines[0].contains("sessions"), "list header still shows: {s}");
+    assert!(lines[0].contains("Session List"), "list still shows: {s}");
     assert!(lines[8].contains("╭") && lines[8].contains("settings") && lines[8].contains("Esc ✕"), "{s}");
     assert!(lines[31].contains("╰") && lines[31].contains("↵ edit"), "{s}");
     assert!(lines.last().unwrap().contains("attach"), "list footer still shows: {s}");

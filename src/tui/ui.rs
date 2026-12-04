@@ -211,7 +211,9 @@ fn draw_scrollbar(f: &mut Frame, area: Rect, t: &Theme, total: usize, shown: usi
 
 fn draw_list(f: &mut Frame, app: &App, outer: Rect, max_tabs: Option<usize>) {
     let t = &app.theme;
-    let block = panel(" Session List ".to_string(), t);
+    let count = format!(" {} need you ", needs_you(&app.rows));
+    let block = panel(" Session List ".to_string(), t)
+        .title_top(Line::from(count).right_aligned().style(Style::default().fg(t.text).add_modifier(Modifier::BOLD)));
     let area = block.inner(outer);
     f.render_widget(block, outer);
     let rows = app.visible_rows();
@@ -327,15 +329,8 @@ pub fn draw(f: &mut Frame, app: &App, preview: Option<&str>) {
         return;
     }
     let w = area.width as usize;
-    let [header, body, status, footer] =
-        Layout::vertical([Constraint::Length(1), Constraint::Min(1), Constraint::Length(1), Constraint::Length(1)])
-            .areas(area);
-
-    let count = format!("{} need you ", needs_you(&app.rows));
-    let title = " sessions";
-    let gap = w.saturating_sub(title.len() + count.chars().count());
-    let head = if gap == 0 { truncate(&format!("{title} {count}"), w) } else { format!("{title}{}{count}", " ".repeat(gap)) };
-    f.render_widget(Paragraph::new(head).style(Style::default().fg(t.text).add_modifier(Modifier::BOLD)), header);
+    let [body, status, footer] =
+        Layout::vertical([Constraint::Min(1), Constraint::Length(1), Constraint::Length(1)]).areas(area);
 
     if area.width >= app.config.ui.wide_columns {
         let [list, side] = Layout::horizontal([Constraint::Percentage(45), Constraint::Percentage(55)]).areas(body);

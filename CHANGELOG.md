@@ -4,6 +4,11 @@ All notable changes are listed here. The format follows [Keep a Changelog](https
 
 ## [Unreleased]
 
+## [0.5.4] - 2026-12-04
+
+### Changed
+- The "need you" count sits in the top-right of the Session List box instead of a header line above it, so the list gets one more row.
+
 ## [0.5.3] - 2026-12-04
 
 ### Changed

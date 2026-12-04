@@ -54,7 +54,7 @@ Each session is a two-line tab:
 - **Last change** is the time since the status last changed.
 - **Tags** add detail: `interrupted` (it was working when the machine went down), `hand-off` / `no hand-off` (asleep, with or without notes), or a restore error.
 
-Sessions are sorted by what needs you: waiting first, then finished, working, then stopped and asleep. Newest first within each group. The header counts the sessions that need you (waiting + finished).
+Sessions are sorted by what needs you: waiting first, then finished, working, then stopped and asleep. Newest first within each group. The top-right of the Session List box counts the sessions that need you (waiting + finished).
 
 **Layout.** Below 100 columns the list shows up to 5 tabs, scrolling as you move, with a live preview of the selected session underneath. On a very short screen it shows fewer tabs so the preview keeps some room. From 100 columns the preview sits to the right.
 

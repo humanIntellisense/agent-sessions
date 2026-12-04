@@ -164,7 +164,7 @@ fn find(lines: &[String], needle: &str) -> usize {
 fn render_phone_tab_lines() {
     let a = app();
     let lines = render(&a, 45, 30, None);
-    assert!(lines[0].contains("sessions") && lines[0].contains("2 need you"));
+    assert!(lines[0].starts_with("╭ Session List") && lines[0].trim_end().ends_with("2 need you ╮"), "{}", lines[0]);
     let y = find(&lines, "server-admin");
     assert!(lines[y].contains("✻") && lines[y].contains("48k") && lines[y].trim_end_matches(['│', ' ']).ends_with("2m"), "{}", lines[y]);
     assert!(lines[y + 1].contains("~/server-admin") && lines[y + 1].contains("● waiting feedback"), "{}", lines[y + 1]);
@@ -850,4 +850,12 @@ fn long_list_shows_a_scrollbar() {
     assert!(thumb_rows(&after) > thumb_rows(&lines), "thumb moves down:\n{}", after.join("\n"));
     let few = render(&app(), 120, 20, None);
     assert!(!few.iter().any(|l| l.contains('┃')), "no scrollbar when everything fits");
+}
+
+#[test]
+fn need_you_count_sits_in_the_list_border_on_wide_screens() {
+    let lines = render(&app(), 120, 30, None);
+    let top = &lines[0];
+    assert!(top.starts_with("╭ Session List") && top.contains("2 need you ╮"), "{top}");
+    assert_eq!(lines.iter().filter(|l| l.contains("need you")).count(), 1);
 }
