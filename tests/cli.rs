@@ -245,7 +245,19 @@ fn config_edit_runs_editor() {
 }
 
 fn run_update(t: &TestEnv, src: &sessions::update::Source, args: &[&str]) -> Output {
-    Command::new(env!("CARGO_BIN_EXE_sessions"))
+    run_update_from(std::path::Path::new(env!("CARGO_BIN_EXE_sessions")), t, src, args)
+}
+
+fn installed_copy(t: &TestEnv) -> std::path::PathBuf {
+    let bin = t.root.path().join("installed/bin");
+    std::fs::create_dir_all(&bin).unwrap();
+    let exe = bin.join("sessions");
+    std::fs::copy(env!("CARGO_BIN_EXE_sessions"), &exe).unwrap();
+    exe
+}
+
+fn run_update_from(exe: &std::path::Path, t: &TestEnv, src: &sessions::update::Source, args: &[&str]) -> Output {
+    Command::new(exe)
         .arg("update")
         .args(args)
         .envs(t.env.iter().cloned())
@@ -269,11 +281,36 @@ fn update_when_current_is_latest() {
 fn update_without_terminal_only_reports() {
     let t = TestEnv::new();
     let src = common::fake_release(&t.root.path().join("rel"), "9.9.9", "new");
-    let before = std::fs::read(env!("CARGO_BIN_EXE_sessions")).unwrap();
-    let o = run_update(&t, &src, &[]);
+    let exe = installed_copy(&t);
+    let before = std::fs::read(&exe).unwrap();
+    let o = run_update_from(&exe, &t, &src, &[]);
     assert!(o.status.success(), "{}", String::from_utf8_lossy(&o.stderr));
     let out = stdout(&o);
     assert!(out.contains("→ 9.9.9") && out.contains("sessions update --yes"), "{out}");
+    assert_eq!(std::fs::read(&exe).unwrap(), before);
+}
+
+#[test]
+fn update_yes_replaces_an_installed_copy() {
+    let t = TestEnv::new();
+    let src = common::fake_release(&t.root.path().join("rel"), "9.9.9", "#!/bin/sh\necho new\n");
+    let exe = installed_copy(&t);
+    let o = run_update_from(&exe, &t, &src, &["--yes"]);
+    assert!(o.status.success(), "{}", String::from_utf8_lossy(&o.stderr));
+    assert!(stdout(&o).contains("Installed 9.9.9"), "{}", stdout(&o));
+    assert_eq!(std::fs::read_to_string(&exe).unwrap(), "#!/bin/sh\necho new\n");
+}
+
+#[test]
+fn update_refuses_a_source_build_before_asking() {
+    let t = TestEnv::new();
+    let src = common::fake_release(&t.root.path().join("rel"), "9.9.9", "new");
+    let before = std::fs::read(env!("CARGO_BIN_EXE_sessions")).unwrap();
+    let o = run_update(&t, &src, &[]);
+    assert!(!o.status.success());
+    let err = String::from_utf8_lossy(&o.stderr);
+    assert!(err.contains("built from source") && err.contains("cargo build --release"), "{err}");
+    assert!(!stdout(&o).contains("--yes"), "{}", stdout(&o));
     assert_eq!(std::fs::read(env!("CARGO_BIN_EXE_sessions")).unwrap(), before);
 }
 

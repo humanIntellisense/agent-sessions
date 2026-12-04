@@ -63,6 +63,7 @@ fn shown_value(s: &Setting, v: &Value) -> String {
         }
         (SettingKind::Path, Value::Text(t)) if t.is_empty() => "(automatic)".into(),
         (SettingKind::TextList, Value::List(l)) if l.is_empty() => "(none)".into(),
+        (SettingKind::Key, Value::Text(t)) if t.is_empty() => "(none)".into(),
         (SettingKind::Key, Value::Text(t)) => super::keymap::parse_key(t).map(|k| k.label()).unwrap_or_else(|_| t.clone()),
         _ => value_text(v),
     }

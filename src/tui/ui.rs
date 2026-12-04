@@ -275,7 +275,7 @@ fn help_lines(app: &App) -> Vec<(String, &'static str)> {
 
 fn draw_help(f: &mut Frame, app: &App, area: Rect) {
     let mut lines = vec![Line::from(Span::styled(" keys", Style::default().add_modifier(Modifier::BOLD)))];
-    for (k, d) in help_lines(app) {
+    for (k, d) in help_lines(app).into_iter().filter(|(k, _)| !k.is_empty()) {
         let text = format!(" {k:<8} {d}");
         lines.push(Line::from(truncate(&text, area.width as usize)));
     }

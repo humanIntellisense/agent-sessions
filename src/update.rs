@@ -1,4 +1,4 @@
-use anyhow::{anyhow, bail, Context, Result};
+use anyhow::{anyhow, Context, Result};
 use std::os::unix::fs::PermissionsExt;
 use std::path::{Path, PathBuf};
 use std::process::Command;
@@ -61,7 +61,8 @@ fn curl(max_secs: u64, args: &[&str]) -> Result<Vec<u8>> {
         .context("running curl (is it installed?)")?;
     if !out.status.success() {
         let why = String::from_utf8_lossy(&out.stderr).trim().to_string();
-        bail!("could not reach {}: {}", args.last().unwrap_or(&""), if why.is_empty() { "no answer" } else { &why });
+        let detail = anyhow!("{}: {}", args.last().unwrap_or(&""), if why.is_empty() { "no answer" } else { &why });
+        return Err(detail.context("could not reach GitHub"));
     }
     Ok(out.stdout)
 }
@@ -70,7 +71,7 @@ pub fn check(source: &Source, current: &str) -> Result<Check> {
     let url = curl(source.check_timeout.as_secs(), &["-I", "-o", "/dev/null", "-w", "%{url_effective}", &source.latest_url])?;
     let url = String::from_utf8_lossy(&url).trim().to_string();
     let tag = url.trim_end_matches('/').rsplit('/').next().unwrap_or_default();
-    let latest = parse_version(tag).ok_or_else(|| anyhow!("no release version in {url}"))?;
+    let latest = parse_version(tag).ok_or_else(|| anyhow!("no release version in {url}").context("no release found"))?;
     let now = parse_version(current).ok_or_else(|| anyhow!("bad current version {current}"))?;
     let current = current.to_string();
     Ok(if latest > now {
@@ -95,27 +96,69 @@ fn writable(dir: &Path) -> bool {
     unsafe { libc::access(c.as_ptr(), libc::W_OK) == 0 }
 }
 
-pub fn install_location(exe: &Path, home: &Path) -> Result<PathBuf> {
+fn refuse(short: &str, detail: String) -> anyhow::Error {
+    anyhow!(detail).context(short.to_string())
+}
+
+pub fn cargo_home(home: &Path) -> PathBuf {
+    std::env::var_os("CARGO_HOME")
+        .filter(|v| !v.is_empty())
+        .map(PathBuf::from)
+        .unwrap_or_else(|| home.join(".cargo"))
+}
+
+pub fn install_location(exe: &Path, cargo_home: &Path) -> Result<PathBuf> {
     let exe = exe.canonicalize().with_context(|| format!("finding {}", exe.display()))?;
-    let cargo_bin = home.join(".cargo/bin");
+    let cargo_bin = cargo_home.join("bin");
     let cargo_bin = cargo_bin.canonicalize().unwrap_or(cargo_bin);
     if exe.starts_with(&cargo_bin) {
-        bail!(
-            "{} was installed by cargo; update it with: cargo install --git https://github.com/{REPO} --force",
-            exe.display()
-        );
+        return Err(refuse(
+            "installed by cargo: update with cargo",
+            format!("{} was installed by cargo; run: cargo install --git https://github.com/{REPO} --force", exe.display()),
+        ));
     }
     let dir = exe.parent().ok_or_else(|| anyhow!("{} has no folder", exe.display()))?;
     if dir.components().any(|c| c.as_os_str() == "target") {
-        bail!("{} is a build from source; rebuild it with cargo build --release", exe.display());
+        return Err(refuse(
+            "built from source: rebuild with cargo",
+            format!("{} is a build from source; run: cargo build --release", exe.display()),
+        ));
     }
     if !writable(dir) {
-        bail!(
-            "cannot write to {}; update with: curl -fsSL https://raw.githubusercontent.com/{REPO}/main/install.sh | sh",
-            dir.display()
-        );
+        return Err(refuse(
+            "no write access to the install folder",
+            format!(
+                "cannot write to {}; run: curl -fsSL https://raw.githubusercontent.com/{REPO}/main/install.sh | sh",
+                dir.display()
+            ),
+        ));
     }
     Ok(exe)
+}
+
+#[derive(Debug, Clone, PartialEq)]
+pub struct Plan {
+    pub exe: PathBuf,
+    pub target: &'static str,
+}
+
+pub fn preflight(exe: &Path, cargo_home: &Path) -> Result<Plan> {
+    let target = target_triple().ok_or_else(|| {
+        refuse(
+            "no download for this system",
+            format!(
+                "no prebuilt binary for {} {}; run: cargo install --git https://github.com/{REPO} --force",
+                std::env::consts::OS,
+                std::env::consts::ARCH
+            ),
+        )
+    })?;
+    Ok(Plan { exe: install_location(exe, cargo_home)?, target })
+}
+
+pub fn preflight_here() -> Result<Plan> {
+    let home = std::env::var_os("HOME").map(PathBuf::from).unwrap_or_default();
+    preflight(&std::env::current_exe()?, &cargo_home(&home))
 }
 
 fn sha256(file: &Path) -> Result<String> {
@@ -156,22 +199,26 @@ pub fn install(source: &Source, version: &str, target: &str, exe: &Path) -> Resu
     let sumfile = tmp.0.join(format!("{file}.sha256"));
     curl(DOWNLOAD_SECS, &["-o", &tarball.to_string_lossy(), &format!("{base}/{file}")])?;
     curl(DOWNLOAD_SECS, &["-o", &sumfile.to_string_lossy(), &format!("{base}/{file}.sha256")])?;
-    let expected = std::fs::read_to_string(&sumfile)?.split_whitespace().next().unwrap_or_default().to_string();
-    if sha256(&tarball)? != expected {
-        bail!("checksum mismatch for {file}; nothing installed");
+    let expected = std::fs::read_to_string(&sumfile)?.split_whitespace().next().unwrap_or_default().to_ascii_lowercase();
+    if sha256(&tarball)?.to_ascii_lowercase() != expected {
+        return Err(refuse("checksum mismatch: nothing installed", format!("{file} does not match {file}.sha256")));
     }
     let ok = Command::new("tar").arg("-xzf").arg(&tarball).arg("-C").arg(&tmp.0).status().context("running tar")?;
     if !ok.success() {
-        bail!("could not unpack {file}");
+        return Err(refuse("could not unpack the download", format!("tar could not unpack {file}")));
+    }
+    let unpacked = tmp.0.join("sessions");
+    if !unpacked.is_file() {
+        return Err(refuse("the download has no sessions binary", format!("{file} has no sessions file at its top level")));
     }
     let new = exe.with_file_name("sessions.new");
     let swap = || -> Result<()> {
-        std::fs::copy(tmp.0.join("sessions"), &new).with_context(|| format!("writing {}", new.display()))?;
+        std::fs::copy(&unpacked, &new).with_context(|| format!("writing {}", new.display()))?;
         std::fs::set_permissions(&new, std::fs::Permissions::from_mode(0o755))?;
         std::fs::rename(&new, exe).with_context(|| format!("replacing {}", exe.display()))?;
         Ok(())
     };
-    swap().inspect_err(|_| {
+    swap().map_err(|e| e.context("could not replace the binary")).inspect_err(|_| {
         let _ = std::fs::remove_file(&new);
     })
 }

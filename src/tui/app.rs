@@ -47,6 +47,12 @@ impl Action {
     }
 }
 
+#[derive(Debug, Clone, PartialEq)]
+pub enum Updating {
+    Checking,
+    Installing(String),
+}
+
 #[derive(Debug, Clone)]
 pub struct App {
     pub rows: Vec<Row>,
@@ -57,7 +63,7 @@ pub struct App {
     pub recent_dirs: Vec<PathBuf>,
     pub cwd: PathBuf,
     pub sleeping: bool,
-    pub updating: bool,
+    pub updating: Option<Updating>,
     pub installed: Option<String>,
     pub last_kind: crate::store::Kind,
     pub codex_available: bool,
@@ -100,7 +106,7 @@ impl App {
             recent_dirs,
             cwd,
             sleeping: false,
-            updating: false,
+            updating: None,
             installed: None,
             last_kind: Default::default(),
             config: Default::default(),
@@ -151,7 +157,7 @@ impl App {
 
     pub fn on_key(&mut self, key: KeyEvent) -> Action {
         if key.modifiers.contains(KeyModifiers::CONTROL) && key.code == KeyCode::Char('c') {
-            if (self.sleeping || self.updating) && !std::mem::take(&mut self.quit_armed) {
+            if (self.sleeping || self.updating.is_some()) && !std::mem::take(&mut self.quit_armed) {
                 self.quit_armed = true;
                 self.flash = Some(self.busy_quit_warning("Ctrl+C"));
                 return Action::None;
@@ -257,7 +263,7 @@ impl App {
         if action == Some(A::Sleep) && sleep_armed {
             return Action::Sleep(None);
         }
-        if action == Some(A::Quit) && (self.sleeping || self.updating) && !armed {
+        if action == Some(A::Quit) && (self.sleeping || self.updating.is_some()) && !armed {
             self.quit_armed = true;
             let q = self.keys.label(A::Quit);
             self.flash = Some(self.busy_quit_warning(&q));
@@ -331,8 +337,11 @@ impl App {
             A::Update => {
                 if let Some(v) = &self.installed {
                     self.flash = Some(format!("installed {v} — quit and reopen sessions to use it"));
-                } else if self.updating {
-                    self.flash = Some("already checking for updates…".to_string());
+                } else if let Some(busy) = &self.updating {
+                    self.flash = Some(match busy {
+                        Updating::Checking => "still checking for updates…".to_string(),
+                        Updating::Installing(v) => format!("still installing {v}…"),
+                    });
                 } else {
                     return Action::CheckUpdate;
                 }

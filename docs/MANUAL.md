@@ -264,7 +264,7 @@ Keys: a single character (`"n"`, `"S"` for Shift+s, `"/"`), `"ctrl+<character>"`
 | `keys.start` | `"s"` | Start a stopped session / wake an asleep one. |
 | `keys.start_fresh` | `"S"` | Start the selected session with a new conversation. |
 | `keys.sleep` | `"z"` | Sleep the selected session (pressed twice: all sessions). |
-| `keys.update` | `"u"` | Check for a new version and offer to install it. |
+| `keys.update` | `"u"` | Check for a new version and offer to install it. If you bound `u` to another action, this moves to `U`, or has no key when `U` is taken too (`sessions update` still works). |
 | `keys.filter` | `"/"` | Filter by name. |
 | `keys.help` | `"?"` | Show the keys. |
 | `keys.settings` | `"ctrl+s"` | Open the settings. |

@@ -124,12 +124,12 @@ fn update_cmd(yes: bool) -> Result<i32> {
             latest
         }
     };
+    let plan = update::preflight_here()?;
     if !yes {
         if !std::io::stdin().is_terminal() {
             println!("Run 'sessions update --yes' to install it.");
             return Ok(0);
         }
-        update_target()?;
         print!("Install? [y/N] ");
         std::io::stdout().flush()?;
         let mut answer = String::new();
@@ -139,22 +139,9 @@ fn update_cmd(yes: bool) -> Result<i32> {
             return Ok(0);
         }
     }
-    let exe = update_target()?;
-    let target = update::target_triple().ok_or_else(|| {
-        anyhow::anyhow!(
-            "no prebuilt binary for {} {}; build from source: cargo install --git https://github.com/humanIntellisense/agent-sessions --force",
-            std::env::consts::OS,
-            std::env::consts::ARCH
-        )
-    })?;
-    update::install(&source, &latest, target, &exe)?;
-    println!("Installed {latest} at {}. Running sessions keep going; reopen the sessions list to use the new version.", exe.display());
+    update::install(&source, &latest, plan.target, &plan.exe)?;
+    println!("Installed {latest} at {}. Running sessions keep going; reopen the sessions list to use the new version.", plan.exe.display());
     Ok(0)
-}
-
-fn update_target() -> Result<PathBuf> {
-    let home = std::env::var_os("HOME").map(PathBuf::from).unwrap_or_default();
-    sessions::update::install_location(&std::env::current_exe()?, &home)
 }
 
 fn config_cmd(action: &ConfigCmd) -> Result<i32> {

@@ -141,6 +141,9 @@ pub fn validate_keys(keys: &Keys) -> (Keys, Vec<String>) {
     let mut warnings = Vec::new();
     let reset = |k: &mut Keys, key: &str| *slot(k, key) = value(&defaults, key);
     for (_, key, value) in entries(keys) {
+        if key == "keys.update" && value.is_empty() {
+            continue;
+        }
         match parse_key(value) {
             Err(e) => {
                 warnings.push(format!("{key}: {e} — using the default"));
@@ -154,6 +157,7 @@ pub fn validate_keys(keys: &Keys) -> (Keys, Vec<String>) {
             }
         }
     }
+    yield_update_key(&mut k, &defaults);
     loop {
         let parsed: Vec<(&'static str, KeySpec)> =
             entries(&k).iter().filter_map(|(_, key, v)| parse_key(v).ok().map(|s| (*key, s))).collect();
@@ -175,6 +179,27 @@ pub fn validate_keys(keys: &Keys) -> (Keys, Vec<String>) {
         }
     }
     (k, warnings)
+}
+
+const UPDATE_FALLBACK: &str = "U";
+
+fn yield_update_key(k: &mut Keys, defaults: &Keys) {
+    if k.update != defaults.update {
+        return;
+    }
+    let taken = |k: &Keys, spec: &KeySpec, by_user: bool| {
+        entries(k).iter().any(|(_, key, v)| {
+            *key != "keys.update"
+                && (!by_user || value(defaults, key) != *v)
+                && parse_key(v).ok().as_ref() == Some(spec)
+        })
+    };
+    let Ok(own) = parse_key(&k.update) else { return };
+    if !taken(k, &own, true) {
+        return;
+    }
+    let fallback = parse_key(UPDATE_FALLBACK).expect("valid fallback key");
+    k.update = if taken(k, &fallback, false) { String::new() } else { UPDATE_FALLBACK.to_string() };
 }
 
 #[derive(Debug, Clone)]

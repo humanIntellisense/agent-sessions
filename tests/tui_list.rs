@@ -709,10 +709,14 @@ fn u_checks_for_updates() {
 
 #[test]
 fn u_while_updating_does_nothing() {
+    use sessions::tui::app::Updating;
     let mut a = app();
-    a.updating = true;
+    a.updating = Some(Updating::Checking);
     assert_eq!(a.on_key(key('u')), Action::None);
-    assert!(a.flash.as_deref().unwrap_or("").contains("already checking"), "{:?}", a.flash);
+    assert!(a.flash.as_deref().unwrap_or("").contains("still checking"), "{:?}", a.flash);
+    a.updating = Some(Updating::Installing("9.9.9".into()));
+    assert_eq!(a.on_key(key('u')), Action::None);
+    assert_eq!(a.flash.as_deref(), Some("still installing 9.9.9…"));
 }
 
 #[test]
@@ -761,12 +765,49 @@ fn u_after_install_repeats_reopen_message() {
 #[test]
 fn quit_while_updating_needs_confirmation() {
     let mut a = app();
-    a.updating = true;
+    a.updating = Some(sessions::tui::app::Updating::Checking);
     assert_eq!(a.on_key(key('q')), Action::None);
     assert!(a.flash.as_deref().unwrap_or("").contains("still updating"), "{:?}", a.flash);
     assert_eq!(a.on_key(key('q')), Action::Quit);
     let mut a = app();
-    a.updating = true;
+    a.updating = Some(sessions::tui::app::Updating::Installing("9.9.9".into()));
     assert_eq!(a.on_key(ctrl('c')), Action::None);
     assert_eq!(a.on_key(ctrl('c')), Action::Quit);
+}
+
+#[test]
+fn update_key_gives_way_to_a_users_own_u() {
+    let mut k = sessions::config::Config::default().keys;
+    k.rename = "u".into();
+    let (fixed, warnings) = validate_keys(&k);
+    assert!(warnings.is_empty(), "{warnings:?}");
+    assert_eq!((fixed.rename.as_str(), fixed.update.as_str()), ("u", "U"));
+    let km = sessions::tui::keymap::Keymap::new(&k);
+    assert_eq!(km.action(&key('u')), Some(sessions::tui::keymap::ListAction::Rename));
+    assert_eq!(km.action(&KeyEvent::new(KeyCode::Char('U'), KeyModifiers::SHIFT)), Some(sessions::tui::keymap::ListAction::Update));
+}
+
+#[test]
+fn update_key_is_left_unset_when_u_and_capital_u_are_taken() {
+    let mut k = sessions::config::Config::default().keys;
+    k.rename = "u".into();
+    k.new = "U".into();
+    let (fixed, warnings) = validate_keys(&k);
+    assert!(warnings.is_empty(), "{warnings:?}");
+    assert_eq!(fixed.update, "");
+    assert!(validate_keys(&fixed).1.is_empty());
+    let mut a = app();
+    a.set_config(sessions::config::Config { keys: fixed, ..Default::default() });
+    a.on_key(key('?'));
+    let all = render(&a, 60, 30, None).join("\n");
+    assert!(!all.contains("check for a new version"), "{all}");
+}
+
+#[test]
+fn a_users_own_update_key_still_clashes() {
+    let mut k = sessions::config::Config::default().keys;
+    k.update = "n".into();
+    let (fixed, warnings) = validate_keys(&k);
+    assert_eq!(fixed.update, "u");
+    assert!(!warnings.is_empty());
 }

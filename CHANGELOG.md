@@ -4,6 +4,19 @@ All notable changes are listed here. The format follows [Keep a Changelog](https
 
 ## [Unreleased]
 
+## [0.5.1] - 2026-12-04
+
+### Changed
+- Update errors in the list are one short line that fits a phone screen; `sessions update` still prints the full reason and the command to run.
+- The list and `sessions update` check that this copy can be updated (a supported system, not installed by cargo, not a source build, a folder you can write to) before asking y/n.
+- Pressing `u` while an update downloads says `still installing X…` instead of `already checking for updates…`.
+- `keys.update` gives way to a key you already set: if you bound `u` to another action, update moves to `U`, or has no key when `U` is taken too.
+
+### Fixed
+- A download without a `sessions` binary says so, instead of a confusing "writing sessions.new" error.
+- Upper-case checksums in a `.sha256` file are accepted.
+- A copy installed by cargo under a custom `CARGO_HOME` is recognised and not overwritten.
+
 ## [0.5.0] - 2026-12-01
 
 ### Added
