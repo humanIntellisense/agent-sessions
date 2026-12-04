@@ -300,16 +300,59 @@ fn help_lines(app: &App) -> Vec<(String, &'static str)> {
     ]
 }
 
-fn draw_help(f: &mut Frame, app: &App, area: Rect) {
-    let mut lines = vec![Line::from(Span::styled(" keys", Style::default().add_modifier(Modifier::BOLD)))];
-    for (k, d) in help_lines(app).into_iter().filter(|(k, _)| !k.is_empty()) {
-        let text = format!(" {k:<8} {d}");
-        lines.push(Line::from(truncate(&text, area.width as usize)));
+fn footer_keys(mut items: Vec<String>, extras: &[String], width: usize) -> String {
+    let join = |items: &[String], sep: &str, lead: &str| format!("{lead}{}", items.join(sep));
+    for extra in extras {
+        items.push(extra.clone());
+        if join(&items, "  ", " ").chars().count() > width {
+            items.pop();
+            break;
+        }
     }
-    lines.push(Line::from(""));
-    lines.push(Line::from(truncate(" press any key", area.width as usize)));
-    f.render_widget(Clear, area);
-    f.render_widget(Paragraph::new(lines), area);
+    [("  ", " "), ("  ", ""), (" ", "")]
+        .iter()
+        .map(|(sep, lead)| join(&items, sep, lead))
+        .find(|k| k.chars().count() <= width)
+        .unwrap_or_else(|| join(&items, " ", ""))
+}
+
+pub fn overlay(area: Rect, min_width: u16, min_height: u16) -> Rect {
+    let fill = |size: u16, min: u16| {
+        let v = (size * 3 / 5).max(min.min(size));
+        if v + 4 > size { size } else { v }
+    };
+    let (w, h) = (fill(area.width, min_width), fill(area.height, min_height));
+    Rect {
+        x: area.x + (area.width - w) / 2,
+        y: area.y + (area.height - h) / 2,
+        width: w,
+        height: h,
+    }
+}
+
+const HELP_MIN_WIDTH: u16 = 44;
+
+fn draw_help(f: &mut Frame, app: &App, area: Rect) {
+    let t = &app.theme;
+    let entries: Vec<(String, &str)> = help_lines(app).into_iter().filter(|(k, _)| !k.is_empty()).collect();
+    let outer = overlay(area, HELP_MIN_WIDTH, entries.len() as u16 + 2);
+    let block = panel(" help ".to_string(), t)
+        .style(Style::default().bg(t.background).fg(t.text))
+        .title_top(Line::from(" Esc ✕ ").right_aligned())
+        .title_bottom(Line::from(" any key closes ").right_aligned().style(Style::default().fg(t.muted)));
+    let inner = block.inner(outer);
+    let lines: Vec<Line> = entries
+        .iter()
+        .map(|(k, d)| {
+            Line::from(vec![
+                Span::styled(format!(" {k:<7} "), Style::default().fg(t.folder)),
+                Span::styled(truncate(d, (inner.width as usize).saturating_sub(9)), Style::default().fg(t.text)),
+            ])
+        })
+        .collect();
+    f.render_widget(Clear, outer);
+    f.render_widget(block, outer);
+    f.render_widget(Paragraph::new(lines), inner);
 }
 
 pub fn draw(f: &mut Frame, app: &App, preview: Option<&str>) {
@@ -320,17 +363,13 @@ pub fn draw(f: &mut Frame, app: &App, preview: Option<&str>) {
         f.render_widget(Paragraph::new(truncate("sessions", area.width as usize)), area);
         return;
     }
-    if matches!(app.mode, Mode::Help) {
-        draw_help(f, app, area);
-        return;
-    }
     if let Mode::New(flow) = &app.mode {
         flow.draw(f, area, t);
         return;
     }
-    let w = area.width as usize;
     let [body, status, footer] =
-        Layout::vertical([Constraint::Min(1), Constraint::Length(1), Constraint::Length(1)]).areas(area);
+        Layout::vertical([Constraint::Min(1), Constraint::Length(1), Constraint::Length(3)]).areas(area);
+    let w = area.width as usize;
 
     if area.width >= app.config.ui.wide_columns {
         let [list, side] = Layout::horizontal([Constraint::Percentage(45), Constraint::Percentage(55)]).areas(body);
@@ -350,24 +389,25 @@ pub fn draw(f: &mut Frame, app: &App, preview: Option<&str>) {
     if let Some((text, style)) = status_line(app) {
         f.render_widget(Paragraph::new(truncate(&format!(" {text}"), w)).style(style), status);
     }
+    let footer_box = panel(String::new(), t);
+    let keys_area = footer_box.inner(footer);
+    f.render_widget(footer_box, footer);
+    let kw = keys_area.width as usize;
     let km = &app.keys;
     use super::keymap::ListAction as A;
-    let mut keys = format!(
-        " ↵ attach  {} new  {} rename  {} delete  {} help",
-        km.label(A::New),
-        km.label(A::Rename),
-        km.label(A::Delete),
-        km.label(A::Help)
-    );
     let z = km.label(A::Sleep);
-    for extra in [format!("  {z} sleep"), format!("  {z}{z} sleep all")] {
-        if w < keys.chars().count() + extra.chars().count() {
-            break;
-        }
-        keys.push_str(&extra);
-    }
-    f.render_widget(Paragraph::new(truncate(&keys, w)).style(Style::default().fg(t.muted)), footer);
-    if let Mode::Settings(view) = &app.mode {
-        super::settings::draw(f, super::settings::overlay(area), app, view);
+    let base = vec![
+        "↵ attach".to_string(),
+        format!("{} new", km.label(A::New)),
+        format!("{} rename", km.label(A::Rename)),
+        format!("{} delete", km.label(A::Delete)),
+        format!("{} help", km.label(A::Help)),
+    ];
+    let keys = footer_keys(base, &[format!("{z} sleep"), format!("{z}{z} sleep all")], kw);
+    f.render_widget(Paragraph::new(truncate(&keys, kw)).style(Style::default().fg(t.muted)), keys_area);
+    match &app.mode {
+        Mode::Settings(view) => super::settings::draw(f, super::settings::overlay(area), app, view),
+        Mode::Help => draw_help(f, app, area),
+        _ => {}
     }
 }

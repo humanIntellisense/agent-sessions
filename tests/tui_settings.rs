@@ -246,8 +246,10 @@ fn settings_window_is_sixty_percent_of_a_big_screen() {
     use ratatui::layout::Rect;
     let r = sessions::tui::settings::overlay(Rect::new(0, 0, 200, 50));
     assert_eq!(r, Rect::new(40, 10, 120, 30));
-    let small = sessions::tui::settings::overlay(Rect::new(0, 0, 50, 20));
+    let small = sessions::tui::settings::overlay(Rect::new(0, 0, 50, 24));
     assert_eq!((small.width, small.height), (44, 14));
+    let phone = sessions::tui::settings::overlay(Rect::new(0, 0, 45, 34));
+    assert_eq!((phone.x, phone.width), (0, 45), "no sliver of the list beside the window");
     let tiny = sessions::tui::settings::overlay(Rect::new(0, 0, 30, 10));
     assert_eq!(tiny, Rect::new(0, 0, 30, 10));
 }
@@ -260,7 +262,7 @@ fn settings_window_floats_over_the_list() {
     assert!(lines[0].contains("Session List"), "list still shows: {s}");
     assert!(lines[8].contains("╭") && lines[8].contains("settings") && lines[8].contains("Esc ✕"), "{s}");
     assert!(lines[31].contains("╰") && lines[31].contains("↵ edit"), "{s}");
-    assert!(lines.last().unwrap().contains("attach"), "list footer still shows: {s}");
+    assert!(lines[lines.len() - 2].contains("attach"), "list footer still shows: {s}");
 }
 
 #[test]

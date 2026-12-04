@@ -117,14 +117,7 @@ const MIN_WIDTH: u16 = 44;
 const MIN_HEIGHT: u16 = 14;
 
 pub fn overlay(area: Rect) -> Rect {
-    let w = (area.width * 3 / 5).max(MIN_WIDTH.min(area.width));
-    let h = (area.height * 3 / 5).max(MIN_HEIGHT.min(area.height));
-    Rect {
-        x: area.x + (area.width - w) / 2,
-        y: area.y + (area.height - h) / 2,
-        width: w,
-        height: h,
-    }
+    super::ui::overlay(area, MIN_WIDTH, MIN_HEIGHT)
 }
 
 impl SettingsView {

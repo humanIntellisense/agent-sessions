@@ -4,6 +4,13 @@ All notable changes are listed here. The format follows [Keep a Changelog](https
 
 ## [Unreleased]
 
+## [0.5.5] - 2026-12-04
+
+### Changed
+- The key hints at the bottom of the list sit in their own purple rounded box. On a narrow screen the spacing tightens before anything is cut off.
+- Help (`?`) opens in a window over the list, like the settings, sized to fit every key. Any key closes it.
+- A settings or help window that would leave only a sliver of the list beside it takes the full width or height instead.
+
 ## [0.5.4] - 2026-12-04
 
 ### Changed

@@ -104,7 +104,7 @@ fn capital_z_does_nothing() {
 fn help_offers_zz_for_sleeping_all() {
     let mut a = app();
     a.on_key(key('?'));
-    let all = render(&a, 60, 30, None).join("\n");
+    let all = help_window(&a, 60, 30);
     assert!(all.lines().any(|l| l.trim_start().starts_with("zz ") && l.contains("sleep all")), "{all}");
     assert!(!all.contains("z / Z"), "{all}");
 }
@@ -154,6 +154,21 @@ fn buffer(a: &App, w: u16, h: u16, preview: Option<&str>) -> ratatui::buffer::Bu
     let mut t = Terminal::new(TestBackend::new(w, h)).unwrap();
     t.draw(|f| ui::draw(f, a, preview)).unwrap();
     t.backend().buffer().clone()
+}
+
+fn help_window(a: &App, w: u16, h: u16) -> String {
+    let lines = render(a, w, h, None);
+    let top = find(&lines, "╭ help");
+    let chars: Vec<char> = lines[top].chars().collect();
+    let left = chars.iter().position(|&c| c == '╭').unwrap();
+    let right = left + chars[left..].iter().position(|&c| c == '╮').unwrap();
+    lines[top + 1..]
+        .iter()
+        .map(|l| l.chars().collect::<Vec<char>>())
+        .take_while(|c| c[left] == '│')
+        .map(|c| c[left + 1..right].iter().collect::<String>())
+        .collect::<Vec<_>>()
+        .join("\n")
 }
 
 fn find(lines: &[String], needle: &str) -> usize {
@@ -591,7 +606,7 @@ fn help_shows_configured_keys() {
     c.tmux.detach_key = "ctrl+t".into();
     a.set_config(c);
     a.on_key(key('?'));
-    let all = render(&a, 60, 30, None).join("\n");
+    let all = help_window(&a, 60, 30);
     assert!(all.lines().any(|l| l.trim_start().starts_with("a ") && l.contains("new session")), "{all}");
     assert!(all.contains("Ctrl+S") && all.contains("settings"), "{all}");
     assert!(all.contains("Ctrl+T"), "{all}");
@@ -694,10 +709,10 @@ fn only_real_actions_reload_sessions() {
 fn footer_shows_zz_when_it_fits() {
     let a = app();
     let wide = render(&a, 100, 20, None);
-    let footer = wide.last().unwrap();
+    let footer = &wide[find(&wide, "attach")];
     assert!(footer.contains("z sleep") && footer.contains("zz sleep all"), "{footer}");
     let narrow = render(&a, 45, 20, None);
-    let footer = narrow.last().unwrap();
+    let footer = &narrow[find(&narrow, "attach")];
     assert!(!footer.contains("zz") && !footer.contains('…'), "{footer}");
 }
 
@@ -750,7 +765,7 @@ fn update_prompt_shows_versions() {
 fn help_lists_update_key() {
     let mut a = app();
     a.on_key(key('?'));
-    let all = render(&a, 60, 30, None).join("\n");
+    let all = help_window(&a, 60, 30);
     assert!(all.lines().any(|l| l.trim_start().starts_with("u ") && l.contains("check for a new version")), "{all}");
 }
 
@@ -823,7 +838,7 @@ fn list_and_preview_sit_in_purple_rounded_boxes() {
         assert!(lines[top].starts_with('╭') && lines[top].contains("╮"), "{}", lines[top]);
         assert_eq!(b[(0, top as u16)].fg, purple);
         let corners: usize = lines.iter().map(|l| l.matches('╯').count()).sum();
-        assert_eq!(corners, 2, "list and preview both closed at the bottom right ({w}x{h}):\n{}", lines.join("\n"));
+        assert_eq!(corners, 3, "list, preview and keys all closed at the bottom right ({w}x{h}):\n{}", lines.join("\n"));
         let p = find(&lines, "PREVIEW-TEXT");
         assert!(lines[p].trim_end().ends_with('│'), "preview has a right border: {}", lines[p]);
     }
@@ -858,4 +873,35 @@ fn need_you_count_sits_in_the_list_border_on_wide_screens() {
     let top = &lines[0];
     assert!(top.starts_with("╭ Session List") && top.contains("2 need you ╮"), "{top}");
     assert_eq!(lines.iter().filter(|l| l.contains("need you")).count(), 1);
+}
+
+#[test]
+fn keys_footer_sits_in_a_purple_rounded_box() {
+    let a = app();
+    for w in [120u16, 45] {
+        let b = buffer(&a, w, 30, None);
+        let lines = render(&a, w, 30, None);
+        let y = find(&lines, "attach");
+        assert_eq!(y, lines.len() - 2, "{}", lines.join("\n"));
+        assert!(lines[y].starts_with('│') && lines[y].ends_with('│'), "{}", lines[y]);
+        assert!(lines[y - 1].starts_with('╭') && lines[y + 1].starts_with('╰'), "{}", lines.join("\n"));
+        assert_eq!(b[(0, y as u16)].fg, ui::Theme::default().folder);
+    }
+}
+
+#[test]
+fn help_opens_in_a_window_over_the_list() {
+    let mut a = app();
+    a.on_key(key('?'));
+    let lines = render(&a, 120, 40, None);
+    assert!(lines[0].contains("Session List"), "list still shows behind: {}", lines.join("\n"));
+    let top = find(&lines, "╭ help");
+    assert!(lines[top].contains("Esc ✕"), "{}", lines[top]);
+    assert!(lines.iter().any(|l| l.contains("any key closes")), "{}", lines.join("\n"));
+    let inside = help_window(&a, 120, 40);
+    assert!(inside.contains("new session") && inside.contains("cx = Codex, $ = shell"), "{inside}");
+    let phone = help_window(&a, 45, 34);
+    assert!(phone.contains("cx = Codex, $ = shell") && phone.contains("back to the list"), "every key fits on a phone: {phone}");
+    a.on_key(code(KeyCode::Esc));
+    assert!(matches!(a.mode, Mode::List));
 }
