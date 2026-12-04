@@ -363,10 +363,6 @@ pub fn draw(f: &mut Frame, app: &App, preview: Option<&str>) {
         f.render_widget(Paragraph::new(truncate("sessions", area.width as usize)), area);
         return;
     }
-    if let Mode::New(flow) = &app.mode {
-        flow.draw(f, area, t);
-        return;
-    }
     let [body, status, footer] =
         Layout::vertical([Constraint::Min(1), Constraint::Length(1), Constraint::Length(3)]).areas(area);
     let w = area.width as usize;
@@ -408,6 +404,7 @@ pub fn draw(f: &mut Frame, app: &App, preview: Option<&str>) {
     match &app.mode {
         Mode::Settings(view) => super::settings::draw(f, super::settings::overlay(area), app, view),
         Mode::Help => draw_help(f, app, area),
+        Mode::New(flow) => flow.draw(f, area, t),
         _ => {}
     }
 }

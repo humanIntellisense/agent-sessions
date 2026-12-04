@@ -379,7 +379,7 @@ fn type_step_screen() {
     app.codex_available = false;
     app.on_key(key('n'));
     let s = screen(&app, 45, 12);
-    assert!(s.contains("new session · type (1/4)"), "{s}");
+    assert!(s.contains("╭ new session") && s.contains("type (1/4)"), "{s}");
     assert!(s.contains("Claude Code"), "{s}");
     assert!(s.contains("Codex (codex not found)"), "{s}");
     assert!(s.contains("shell"), "{s}");
@@ -455,4 +455,18 @@ fn back_from_name_after_typed_path_keeps_it_and_arrows_return_to_list() {
     f.on_key(code(KeyCode::Down), &[]);
     f.on_key(code(KeyCode::Enter), &[]);
     assert_eq!(picked_dir(&f), a, "an arrow leaves the typed path for the recent list");
+}
+
+#[test]
+fn new_session_opens_in_a_window_over_the_list() {
+    let mut app = App::new(vec![], PathBuf::from("/"));
+    app.on_key(key('n'));
+    let s = screen(&app, 120, 40);
+    let lines: Vec<&str> = s.lines().collect();
+    assert!(lines[0].contains("Session List"), "list still shows behind: {s}");
+    let top = lines.iter().position(|l| l.contains("╭ new session")).unwrap_or_else(|| panic!("{s}"));
+    assert!(top > 0 && lines[top].trim_start().starts_with('│'), "window is inset over the list: {}", lines[top]);
+    let phone = screen(&app, 45, 34);
+    let row = phone.lines().find(|l| l.contains("╭ new session")).unwrap_or_else(|| panic!("{phone}"));
+    assert!(row.starts_with('╭') && row.ends_with('╮'), "full width on a phone: {row}");
 }

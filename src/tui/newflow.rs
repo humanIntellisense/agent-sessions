@@ -10,6 +10,8 @@ use ratatui::widgets::{Clear, Paragraph};
 use ratatui::Frame;
 use std::path::{Path, PathBuf};
 
+const WINDOW_MIN_WIDTH: u16 = 44;
+
 #[derive(Debug, Clone, PartialEq)]
 pub struct Origin {
     pub cwd: PathBuf,
@@ -269,8 +271,19 @@ impl NewFlow {
         result
     }
 
-    pub fn draw(&self, f: &mut Frame, area: Rect, theme: &crate::tui::ui::Theme) {
-        let w = area.width as usize;
+    pub fn draw(&self, f: &mut Frame, screen: Rect, theme: &crate::tui::ui::Theme) {
+        use crate::tui::ui::{overlay, panel};
+        let width = overlay(screen, WINDOW_MIN_WIDTH, 0).width.saturating_sub(2);
+        let lines = self.lines(width as usize, theme);
+        let outer = overlay(screen, WINDOW_MIN_WIDTH, lines.len() as u16 + 2);
+        let block = panel(" new session ".to_string(), theme).style(Style::default().bg(theme.background).fg(theme.text));
+        let inner = block.inner(outer);
+        f.render_widget(Clear, outer);
+        f.render_widget(block, outer);
+        f.render_widget(Paragraph::new(lines), inner);
+    }
+
+    fn lines(&self, w: usize, theme: &crate::tui::ui::Theme) -> Vec<Line<'static>> {
         let bold = Style::default().add_modifier(Modifier::BOLD);
         let hint = Style::default().fg(theme.muted);
         let err = Style::default().fg(theme.error);
@@ -278,7 +291,7 @@ impl NewFlow {
         let mut lines: Vec<Line> = Vec::new();
         match self {
             NewFlow::Type { highlighted, origin, .. } => {
-                lines.push(Line::styled(t(" new session · type (1/4)"), bold));
+                lines.push(Line::styled(t(" type (1/4)"), bold));
                 for k in KINDS {
                     let mark = if k == *highlighted { "›" } else { " " };
                     if k == Kind::Codex && !origin.codex_available {
@@ -292,7 +305,7 @@ impl NewFlow {
                 lines.push(Line::styled(t(" ↑/↓ or c/x/s · Enter next · Esc cancel"), hint));
             }
             NewFlow::Folder { kind, input, highlighted, recent, error, candidates, picked, .. } => {
-                lines.push(Line::styled(t(&format!(" new session · {} folder (2/{})", kind.label(), steps(*kind))), bold));
+                lines.push(Line::styled(t(&format!(" {} folder (2/{})", kind.label(), steps(*kind))), bold));
                 lines.push(Line::from(t(&format!(" path: {}", input.display()))));
                 if let Some(e) = error {
                     lines.push(Line::styled(t(&format!(" {e}")), err));
@@ -316,9 +329,7 @@ impl NewFlow {
                     lines.push(Line::from(""));
                     lines.push(Line::styled(t(" ↑/↓ pick · Enter fill in · Tab completes"), hint));
                     lines.push(Line::styled(t(" Esc hide list"), hint));
-                    f.render_widget(Clear, area);
-                    f.render_widget(Paragraph::new(lines), area);
-                    return;
+                    return lines;
                 }
                 for (i, d) in recent.iter().enumerate().take(9) {
                     let l = t(&format!("  {} {}", i + 1, shorten_dir(d, &home)));
@@ -334,7 +345,7 @@ impl NewFlow {
                 lines.push(Line::styled(t(" Enter next · Esc back"), hint));
             }
             NewFlow::Name { origin: _, kind, dir, input, error, .. } => {
-                lines.push(Line::styled(t(&format!(" new session · name (3/{})", steps(*kind))), bold));
+                lines.push(Line::styled(t(&format!(" name (3/{})", steps(*kind))), bold));
                 lines.push(Line::from(t(&format!(" folder: {}", shorten_dir(dir, &home())))));
                 lines.push(Line::from(t(&format!(" name: {}", input.display()))));
                 if let Some(e) = error {
@@ -345,7 +356,7 @@ impl NewFlow {
                 lines.push(Line::styled(t(&format!(" Enter {next} · Esc back")), hint));
             }
             NewFlow::Prompt { name, input, .. } => {
-                lines.push(Line::styled(t(" new session · first task (4/4)"), bold));
+                lines.push(Line::styled(t(" first task (4/4)"), bold));
                 lines.push(Line::from(t(&format!(" {name}: optional, empty = none"))));
                 lines.push(Line::from(t(&format!(" > {}", input.display()))));
                 lines.push(Line::from(""));
@@ -357,7 +368,6 @@ impl NewFlow {
                 lines.push(Line::styled(t(" Enter attach · Esc back to list"), hint));
             }
         }
-        f.render_widget(Clear, area);
-        f.render_widget(Paragraph::new(lines), area);
+        lines
     }
 }

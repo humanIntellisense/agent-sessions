@@ -86,7 +86,7 @@ These are the default keys; each can be changed in the settings (`[keys]`). The 
 
 ## Creating sessions
 
-Press `n` in the list:
+Press `n` in the list. The steps open in a window over the list, like the settings; `Esc` goes back a step, and from the first step it closes the window.
 
 1. **Type.** `c` Claude Code, `x` Codex, `s` shell (or `↑`/`↓`). The kind you used last is preselected, so for the usual kind it is just Enter. Codex is greyed out when the `codex` program can't be found.
 2. **Folder.** `↑`/`↓` or `1`–`9` pick one of your recent folders. Or type a path: `~` works, and Tab completes folder names, ignoring case; Tab right after a `/` lists every folder in it. With a path typed, `↑`/`↓` clear it and go back to the recent folders. The folder must exist.

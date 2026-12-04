@@ -4,6 +4,11 @@ All notable changes are listed here. The format follows [Keep a Changelog](https
 
 ## [Unreleased]
 
+## [0.5.6] - 2026-12-04
+
+### Changed
+- New session (`n`) opens in a window over the list, like the settings and help, titled "new session". The steps are the same; `Esc` goes back a step and closes the window from the first one.
+
 ## [0.5.5] - 2026-12-04
 
 ### Changed
